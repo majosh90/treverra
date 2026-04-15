@@ -37,7 +37,23 @@ interface TravelpayoutsResult {
   value: number;
   distance: number;
   duration: number;
-  link: string;
+}
+
+// Build Aviasales search deeplink from flight data
+// Format: /search/{origin}{DDMM}{destination}{DDMM}1
+function buildDeeplink(
+  origin: string,
+  destination: string,
+  departDate: string,
+  returnDate: string,
+  marker: string
+): string {
+  const formatDate = (d: string) => {
+    const [, mm, dd] = d.split("-");
+    return `${dd}${mm}`;
+  };
+  const path = `/search/${origin}${formatDate(departDate)}${destination}${formatDate(returnDate)}1`;
+  return `https://www.aviasales.com${path}?marker=${marker}`;
 }
 
 interface Airport {
