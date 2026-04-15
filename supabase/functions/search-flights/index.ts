@@ -234,8 +234,8 @@ Deno.serve(async (req) => {
       const airport = airportMap.get(r.origin);
       if (!airport) return null; // skip origins not in our airports table
 
-      // Deeplink: link field includes leading slash, no extra slash needed
-      const deeplink = `https://www.aviasales.com${r.link}?marker=${marker}`;
+      // Build deeplink from flight data
+      const deeplink = buildDeeplink(r.origin, r.destination, r.depart_date, r.return_date, marker);
 
       return {
         origin_iata: r.origin,
