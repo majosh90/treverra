@@ -1,0 +1,392 @@
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { format, differenceInCalendarDays, addDays, subDays } from "date-fns";
+import { CalendarIcon, Minus, Plus, Search } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  DestinationAutocomplete,
+  type AirportSelection,
+} from "@/components/DestinationAutocomplete";
+
+const REGIONS = [
+  { value: "europe", label: "Europe" },
+  { value: "north_america", label: "North America" },
+  { value: "central_america", label: "Central America" },
+  { value: "south_america", label: "South America" },
+  { value: "africa", label: "Africa" },
+  { value: "middle_east", label: "Middle East" },
+  { value: "south_asia", label: "South Asia" },
+  { value: "east_asia", label: "East Asia" },
+  { value: "southeast_asia", label: "Southeast Asia" },
+  { value: "oceania", label: "Oceania" },
+] as const;
+
+const regionValues = REGIONS.map((r) => r.value);
+
+const searchFormSchema = z
+  .object({
+    destination: z
+      .object({
+        iata_code: z.string(),
+        city: z.string(),
+        country: z.string(),
+      })
+      .nullable()
+      .refine((val) => val !== null, { message: "Destination is required" }),
+    dateMode: z.enum(["flexible", "range"]),
+    targetDate: z.date().optional(),
+    flexibility: z.number().min(1).max(15),
+    rangeStart: z.date().optional(),
+    rangeEnd: z.date().optional(),
+    originRegion: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.dateMode === "range") {
+      if (data.rangeStart && data.rangeEnd) {
+        const diff = differenceInCalendarDays(data.rangeEnd, data.rangeStart);
+        if (diff < 0) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "End date must be after start date",
+            path: ["rangeEnd"],
+          });
+        } else if (diff > 30) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Date range cannot exceed 31 days",
+            path: ["rangeEnd"],
+          });
+        }
+      }
+    }
+  });
+
+type SearchFormValues = z.infer<typeof searchFormSchema>;
+
+export interface SearchParams {
+  destination: AirportSelection;
+  date_start?: string;
+  date_end?: string;
+  origin_region?: string;
+}
+
+interface SearchFormProps {
+  onSearch: (params: SearchParams) => void;
+}
+
+export function SearchForm({ onSearch }: SearchFormProps) {
+  const form = useForm<SearchFormValues>({
+    resolver: zodResolver(searchFormSchema),
+    defaultValues: {
+      destination: null,
+      dateMode: "flexible",
+      flexibility: 7,
+      originRegion: undefined,
+    },
+  });
+
+  const dateMode = form.watch("dateMode");
+  const flexibility = form.watch("flexibility");
+
+  function onSubmit(data: SearchFormValues) {
+    const params: SearchParams = {
+      destination: data.destination as AirportSelection,
+    };
+
+    if (data.dateMode === "flexible" && data.targetDate) {
+      const start = subDays(data.targetDate, data.flexibility);
+      const end = addDays(data.targetDate, data.flexibility);
+      params.date_start = format(start, "yyyy-MM-dd");
+      params.date_end = format(end, "yyyy-MM-dd");
+    } else if (data.dateMode === "range" && data.rangeStart && data.rangeEnd) {
+      params.date_start = format(data.rangeStart, "yyyy-MM-dd");
+      params.date_end = format(data.rangeEnd, "yyyy-MM-dd");
+    }
+
+    if (data.originRegion && regionValues.includes(data.originRegion as any)) {
+      params.origin_region = data.originRegion;
+    }
+
+    console.log("Search params:", params);
+    onSearch(params);
+  }
+
+  return (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+        {/* Destination */}
+        <FormField
+          control={form.control}
+          name="destination"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Destination</FormLabel>
+              <FormControl>
+                <DestinationAutocomplete
+                  value={field.value}
+                  onChange={field.onChange}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        {/* Date mode toggle */}
+        <FormField
+          control={form.control}
+          name="dateMode"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Travel dates</FormLabel>
+              <Tabs
+                value={field.value}
+                onValueChange={field.onChange}
+                className="w-full"
+              >
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="flexible">Flexible dates</TabsTrigger>
+                  <TabsTrigger value="range">Specific range</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </FormItem>
+          )}
+        />
+
+        {/* Flexible date controls */}
+        {dateMode === "flexible" && (
+          <div className="space-y-4">
+            <FormField
+              control={form.control}
+              name="targetDate"
+              render={({ field }) => (
+                <FormItem className="flex flex-col">
+                  <FormLabel>Around this date</FormLabel>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <FormControl>
+                        <Button
+                          variant="outline"
+                          className={cn(
+                            "w-full justify-start text-left font-normal min-h-[44px]",
+                            !field.value && "text-muted-foreground"
+                          )}
+                        >
+                          <CalendarIcon className="mr-2 h-4 w-4" />
+                          {field.value
+                            ? format(field.value, "PPP")
+                            : "Pick a date"}
+                        </Button>
+                      </FormControl>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={field.value}
+                        onSelect={field.onChange}
+                        disabled={(date) => date < new Date()}
+                        initialFocus
+                        className={cn("p-3 pointer-events-auto")}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="flexibility"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>± {field.value} days</FormLabel>
+                  <div className="flex items-center gap-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="min-h-[44px] min-w-[44px]"
+                      disabled={field.value <= 1}
+                      onClick={() => field.onChange(Math.max(1, field.value - 1))}
+                    >
+                      <Minus className="h-4 w-4" />
+                    </Button>
+                    <span className="flex-1 text-center text-sm text-muted-foreground">
+                      {field.value === 15
+                        ? "Max flexibility"
+                        : `${field.value * 2 + 1}-day window`}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="min-h-[44px] min-w-[44px]"
+                      disabled={field.value >= 15}
+                      onClick={() =>
+                        field.onChange(Math.min(15, field.value + 1))
+                      }
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+        )}
+
+        {/* Specific range controls */}
+        {dateMode === "range" && (
+          <div className="grid grid-cols-2 gap-3">
+            <FormField
+              control={form.control}
+              name="rangeStart"
+              render={({ field }) => (
+                <FormItem className="flex flex-col">
+                  <FormLabel>Start date</FormLabel>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <FormControl>
+                        <Button
+                          variant="outline"
+                          className={cn(
+                            "w-full justify-start text-left font-normal min-h-[44px] text-xs sm:text-sm",
+                            !field.value && "text-muted-foreground"
+                          )}
+                        >
+                          <CalendarIcon className="mr-1 h-4 w-4 shrink-0" />
+                          {field.value
+                            ? format(field.value, "MMM d, yyyy")
+                            : "Start"}
+                        </Button>
+                      </FormControl>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={field.value}
+                        onSelect={field.onChange}
+                        disabled={(date) => date < new Date()}
+                        initialFocus
+                        className={cn("p-3 pointer-events-auto")}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="rangeEnd"
+              render={({ field }) => (
+                <FormItem className="flex flex-col">
+                  <FormLabel>End date</FormLabel>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <FormControl>
+                        <Button
+                          variant="outline"
+                          className={cn(
+                            "w-full justify-start text-left font-normal min-h-[44px] text-xs sm:text-sm",
+                            !field.value && "text-muted-foreground"
+                          )}
+                        >
+                          <CalendarIcon className="mr-1 h-4 w-4 shrink-0" />
+                          {field.value
+                            ? format(field.value, "MMM d, yyyy")
+                            : "End"}
+                        </Button>
+                      </FormControl>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={field.value}
+                        onSelect={field.onChange}
+                        disabled={(date) => date < new Date()}
+                        initialFocus
+                        className={cn("p-3 pointer-events-auto")}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+        )}
+
+        {/* Region filter */}
+        <FormField
+          control={form.control}
+          name="originRegion"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Origin region</FormLabel>
+              <Select
+                value={field.value ?? "all"}
+                onValueChange={(v) =>
+                  field.onChange(v === "all" ? undefined : v)
+                }
+              >
+                <FormControl>
+                  <SelectTrigger className="min-h-[44px]">
+                    <SelectValue placeholder="All regions" />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  <SelectItem value="all">All regions</SelectItem>
+                  {REGIONS.map((r) => (
+                    <SelectItem key={r.value} value={r.value}>
+                      {r.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        {/* Submit */}
+        <Button
+          type="submit"
+          className="w-full min-h-[44px]"
+          size="lg"
+        >
+          <Search className="mr-2 h-4 w-4" />
+          Search flights
+        </Button>
+      </form>
+    </Form>
+  );
+}
