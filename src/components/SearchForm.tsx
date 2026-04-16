@@ -178,6 +178,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
             <FormItem>
               <FormLabel>Trip type</FormLabel>
               <Tabs
+                defaultValue="one_way"
                 value={field.value}
                 onValueChange={field.onChange}
                 className="w-full"
