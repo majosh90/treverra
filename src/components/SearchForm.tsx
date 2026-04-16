@@ -61,6 +61,7 @@ const searchFormSchema = z
       .refine((val): val is AirportSelection => val !== null, {
         message: "Destination is required",
       }),
+    tripType: z.enum(["one_way", "round_trip"]),
     dateMode: z.enum(["flexible", "range"]),
     targetDate: z.date().optional(),
     flexibility: z.number().min(1).max(15),
@@ -91,8 +92,11 @@ const searchFormSchema = z
 
 type SearchFormValues = z.infer<typeof searchFormSchema>;
 
+export type TripType = "one_way" | "round_trip";
+
 export interface SearchParams {
   destination: AirportSelection;
+  trip_type: TripType;
   date_start?: string;
   date_end?: string;
   origin_region?: string;
@@ -108,6 +112,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
     mode: "onChange",
     defaultValues: {
       destination: null,
+      tripType: "one_way",
       dateMode: "flexible",
       flexibility: 7,
       originRegion: undefined,
@@ -124,6 +129,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
   function onSubmit(data: SearchFormValues) {
     const params: SearchParams = {
       destination: data.destination as AirportSelection,
+      trip_type: data.tripType,
     };
 
     if (data.dateMode === "flexible" && data.targetDate) {
@@ -140,7 +146,6 @@ export function SearchForm({ onSearch }: SearchFormProps) {
       params.origin_region = data.originRegion;
     }
 
-    console.log("Search params:", params);
     onSearch(params);
   }
 
@@ -161,6 +166,27 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                 />
               </FormControl>
               <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        {/* Trip type toggle */}
+        <FormField
+          control={form.control}
+          name="tripType"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Trip type</FormLabel>
+              <Tabs
+                value={field.value}
+                onValueChange={field.onChange}
+                className="w-full"
+              >
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="one_way">One way</TabsTrigger>
+                  <TabsTrigger value="round_trip">Round trip</TabsTrigger>
+                </TabsList>
+              </Tabs>
             </FormItem>
           )}
         />

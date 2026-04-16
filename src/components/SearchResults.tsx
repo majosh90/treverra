@@ -15,6 +15,7 @@ interface SearchResultsProps {
 async function fetchFlights(params: SearchParams): Promise<FlightResult[]> {
   const body: Record<string, string> = {
     destination: params.destination.iata_code,
+    trip_type: params.trip_type,
   };
   if (params.date_start) body.date_start = params.date_start;
   if (params.date_end) body.date_end = params.date_end;
@@ -39,6 +40,7 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
       searchParams?.date_start,
       searchParams?.date_end,
       searchParams?.origin_region,
+      searchParams?.trip_type,
     ],
     queryFn: () => fetchFlights(searchParams!),
     enabled: !!searchParams,
@@ -81,6 +83,8 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
     );
   }
 
+  const showRegion = !searchParams.origin_region;
+
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
@@ -90,6 +94,8 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
         <FlightResultCard
           key={`${flight.origin_iata}-${flight.depart_date}`}
           flight={flight}
+          tripType={searchParams.trip_type}
+          showRegion={showRegion}
         />
       ))}
     </div>

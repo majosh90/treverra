@@ -4,6 +4,7 @@ import { format, parseISO } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import type { TripType } from "@/components/SearchForm";
 
 export interface FlightResult {
   origin_iata: string;
@@ -38,11 +39,23 @@ function formatRegionLabel(region: string): string {
 
 interface FlightResultCardProps {
   flight: FlightResult;
+  tripType: TripType;
+  showRegion: boolean;
 }
 
-export function FlightResultCard({ flight }: FlightResultCardProps) {
+export function FlightResultCard({ flight, tripType, showRegion }: FlightResultCardProps) {
   const depart = parseISO(flight.depart_date);
   const returnDate = parseISO(flight.return_date);
+
+  const durationLabel =
+    tripType === "one_way"
+      ? `Flight time: ${formatDuration(flight.duration_minutes)}`
+      : `Round-trip time: ${formatDuration(flight.duration_minutes)}`;
+
+  const dateDisplay =
+    tripType === "one_way"
+      ? format(depart, "MMM d, yyyy")
+      : `${format(depart, "MMM d")} → ${format(returnDate, "MMM d, yyyy")}`;
 
   return (
     <Card className="w-full">
@@ -53,9 +66,11 @@ export function FlightResultCard({ flight }: FlightResultCardProps) {
             <h3 className="text-lg font-semibold leading-tight text-foreground">
               {flight.origin_city}, {flight.origin_country}
             </h3>
-            <Badge variant="secondary" className="mt-1 text-xs font-normal">
-              {formatRegionLabel(flight.origin_region)}
-            </Badge>
+            {showRegion && (
+              <Badge variant="secondary" className="mt-1 text-xs font-normal">
+                {formatRegionLabel(flight.origin_region)}
+              </Badge>
+            )}
           </div>
 
           {/* Price */}
@@ -71,10 +86,8 @@ export function FlightResultCard({ flight }: FlightResultCardProps) {
 
         {/* Dates + duration + stops */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <span>
-            {format(depart, "MMM d")} → {format(returnDate, "MMM d, yyyy")}
-          </span>
-          <span>{formatDuration(flight.duration_minutes)}</span>
+          <span>{dateDisplay}</span>
+          <span>{durationLabel}</span>
           {flight.stops === 0 ? (
             <Badge variant="outline" className="text-xs">
               Nonstop
