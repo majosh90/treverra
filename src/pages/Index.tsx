@@ -15,16 +15,25 @@ const Index = () => {
   }, [searchParams]);
 
   return (
-    <div className="flex min-h-screen flex-col items-center bg-background px-4 pt-12 pb-16">
-      <h1 className="text-3xl font-bold tracking-tight text-foreground">Treverra</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Flights, in reverse.</p>
+    <div className="flex min-h-screen flex-col items-center bg-background px-5 pt-16 pb-20">
+      <h1 className="text-4xl font-bold tracking-tight text-foreground">
+        Treverra
+      </h1>
+      <p className="mt-2 text-sm text-muted-foreground">Flights, in reverse.</p>
 
-      <div className="mt-8 w-full max-w-md space-y-8">
+      <div className="mt-10 w-full max-w-md space-y-10">
         <SearchForm onSearch={handleSearch} />
-        <SearchResults
-          searchParams={searchParams}
-          onClearRegion={handleClearRegion}
-        />
+
+        {searchParams ? (
+          <SearchResults
+            searchParams={searchParams}
+            onClearRegion={handleClearRegion}
+          />
+        ) : (
+          <p className="pt-8 text-center text-sm text-muted-foreground">
+            Pick a destination to see the cheapest ways in.
+          </p>
+        )}
       </div>
     </div>
   );
