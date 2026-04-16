@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -116,6 +117,10 @@ export function SearchForm({ onSearch }: SearchFormProps) {
   const dateMode = form.watch("dateMode");
   const flexibility = form.watch("flexibility");
 
+  const [targetDateOpen, setTargetDateOpen] = useState(false);
+  const [rangeStartOpen, setRangeStartOpen] = useState(false);
+  const [rangeEndOpen, setRangeEndOpen] = useState(false);
+
   function onSubmit(data: SearchFormValues) {
     const params: SearchParams = {
       destination: data.destination as AirportSelection,
@@ -190,7 +195,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
               render={({ field }) => (
                 <FormItem className="flex flex-col">
                   <FormLabel>Around this date</FormLabel>
-                  <Popover>
+                  <Popover open={targetDateOpen} onOpenChange={setTargetDateOpen}>
                     <PopoverTrigger asChild>
                       <FormControl>
                         <Button
@@ -211,7 +216,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                       <Calendar
                         mode="single"
                         selected={field.value}
-                        onSelect={field.onChange}
+                        onSelect={(date) => { field.onChange(date); setTargetDateOpen(false); }}
                         disabled={(date) => date < new Date()}
                         initialFocus
                         className={cn("p-3 pointer-events-auto")}
@@ -274,7 +279,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
               render={({ field }) => (
                 <FormItem className="flex flex-col">
                   <FormLabel>Start date</FormLabel>
-                  <Popover>
+                  <Popover open={rangeStartOpen} onOpenChange={setRangeStartOpen}>
                     <PopoverTrigger asChild>
                       <FormControl>
                         <Button
@@ -295,7 +300,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                       <Calendar
                         mode="single"
                         selected={field.value}
-                        onSelect={field.onChange}
+                        onSelect={(date) => { field.onChange(date); setRangeStartOpen(false); }}
                         disabled={(date) => date < new Date()}
                         initialFocus
                         className={cn("p-3 pointer-events-auto")}
@@ -313,7 +318,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
               render={({ field }) => (
                 <FormItem className="flex flex-col">
                   <FormLabel>End date</FormLabel>
-                  <Popover>
+                  <Popover open={rangeEndOpen} onOpenChange={setRangeEndOpen}>
                     <PopoverTrigger asChild>
                       <FormControl>
                         <Button
@@ -334,7 +339,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                       <Calendar
                         mode="single"
                         selected={field.value}
-                        onSelect={field.onChange}
+                        onSelect={(date) => { field.onChange(date); setRangeEndOpen(false); }}
                         disabled={(date) => date < new Date()}
                         initialFocus
                         className={cn("p-3 pointer-events-auto")}
