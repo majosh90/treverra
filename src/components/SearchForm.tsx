@@ -52,12 +52,14 @@ const searchFormSchema = z
   .object({
     destination: z
       .object({
-        iata_code: z.string(),
-        city: z.string(),
-        country: z.string(),
+        iata_code: z.string().min(1),
+        city: z.string().min(1),
+        country: z.string().min(1),
       })
       .nullable()
-      .refine((val) => val !== null, { message: "Destination is required" }),
+      .refine((val): val is AirportSelection => val !== null, {
+        message: "Destination is required",
+      }),
     dateMode: z.enum(["flexible", "range"]),
     targetDate: z.date().optional(),
     flexibility: z.number().min(1).max(15),
