@@ -1,16 +1,27 @@
-// Update this page (the content is just a fallback if you fail to update the page)
+import { useState } from "react";
+import { DestinationAutocomplete, type AirportSelection } from "@/components/DestinationAutocomplete";
 
-// IMPORTANT: Fully REPLACE this with your own code
-const PlaceholderIndex = () => {
-  // PLACEHOLDER: Replace this entire return statement with the user's app.
-  // The inline background color is intentionally not part of the design system.
+const Index = () => {
+  const [selected, setSelected] = useState<AirportSelection | null>(null);
+
   return (
-    <div className="flex min-h-screen items-center justify-center" style={{ backgroundColor: '#fcfbf8' }}>
-      <img data-lovable-blank-page-placeholder="REMOVE_THIS" src="/placeholder.svg" alt="Your app will live here!" />
+    <div className="flex min-h-screen flex-col items-center bg-background px-4 pt-16">
+      <h1 className="text-3xl font-bold tracking-tight text-foreground">Treverra</h1>
+      <p className="mt-1 text-sm text-muted-foreground">Flights, in reverse.</p>
+
+      <div className="mt-8 w-full max-w-md">
+        <label className="mb-2 block text-sm font-medium text-foreground">
+          Destination
+        </label>
+        <DestinationAutocomplete value={selected} onChange={setSelected} />
+        {selected && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Selected: {selected.city} ({selected.iata_code}) — {selected.country}
+          </p>
+        )}
+      </div>
     </div>
   );
 };
-
-const Index = PlaceholderIndex;
 
 export default Index;
