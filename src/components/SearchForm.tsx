@@ -104,6 +104,7 @@ interface SearchFormProps {
 export function SearchForm({ onSearch }: SearchFormProps) {
   const form = useForm<SearchFormValues>({
     resolver: zodResolver(searchFormSchema),
+    mode: "onChange",
     defaultValues: {
       destination: null,
       dateMode: "flexible",
