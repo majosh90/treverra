@@ -1,0 +1,107 @@
+import { ExternalLink } from "lucide-react";
+import { format, parseISO } from "date-fns";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+
+export interface FlightResult {
+  origin_iata: string;
+  origin_city: string;
+  origin_country: string;
+  origin_region: string;
+  latitude: number;
+  longitude: number;
+  price: number;
+  depart_date: string;
+  return_date: string;
+  duration_minutes: number;
+  stops: number;
+  distance_km: number;
+  deeplink: string;
+}
+
+function formatDuration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}
+
+function formatRegionLabel(region: string): string {
+  return region
+    .split("_")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+interface FlightResultCardProps {
+  flight: FlightResult;
+}
+
+export function FlightResultCard({ flight }: FlightResultCardProps) {
+  const depart = parseISO(flight.depart_date);
+  const returnDate = parseISO(flight.return_date);
+
+  return (
+    <Card className="w-full">
+      <CardContent className="flex flex-col gap-3 p-4">
+        {/* Origin city + region */}
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-lg font-semibold leading-tight text-foreground">
+              {flight.origin_city}, {flight.origin_country}
+            </h3>
+            <Badge variant="secondary" className="mt-1 text-xs font-normal">
+              {formatRegionLabel(flight.origin_region)}
+            </Badge>
+          </div>
+
+          {/* Price */}
+          <div className="text-right shrink-0">
+            <span className="text-xl font-bold text-foreground">
+              from ${flight.price}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              (recent low)
+            </span>
+          </div>
+        </div>
+
+        {/* Dates + duration + stops */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          <span>
+            {format(depart, "MMM d")} → {format(returnDate, "MMM d, yyyy")}
+          </span>
+          <span>{formatDuration(flight.duration_minutes)}</span>
+          {flight.stops === 0 ? (
+            <Badge variant="outline" className="text-xs">
+              Nonstop
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="text-xs">
+              {flight.stops} {flight.stops === 1 ? "stop" : "stops"}
+            </Badge>
+          )}
+        </div>
+
+        {/* CTA */}
+        <Button
+          asChild
+          variant="default"
+          className="w-full min-h-[44px] mt-1"
+        >
+          <a
+            href={flight.deeplink}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            View Deal
+            <ExternalLink className="ml-2 h-4 w-4" />
+          </a>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
