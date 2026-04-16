@@ -21,8 +21,12 @@ const VALID_REGIONS = [
 
 type Region = (typeof VALID_REGIONS)[number];
 
+const VALID_TRIP_TYPES = ["one_way", "round_trip"] as const;
+type TripType = (typeof VALID_TRIP_TYPES)[number];
+
 interface RequestBody {
   destination: string;
+  trip_type?: TripType;
   date_start?: string;
   date_end?: string;
   origin_region?: Region;
@@ -39,23 +43,6 @@ interface TravelpayoutsResult {
   duration: number;
 }
 
-// Build Aviasales search deeplink from flight data
-// Format: /search/{origin}{DDMM}{destination}{DDMM}1
-function buildDeeplink(
-  origin: string,
-  destination: string,
-  departDate: string,
-  returnDate: string,
-  marker: string
-): string {
-  const formatDate = (d: string) => {
-    const [, mm, dd] = d.split("-");
-    return `${dd}${mm}`;
-  };
-  const path = `/search/${origin}${formatDate(departDate)}${destination}${formatDate(returnDate)}1`;
-  return `https://www.aviasales.com${path}?marker=${marker}`;
-}
-
 interface Airport {
   iata_code: string;
   name: string;
@@ -65,6 +52,26 @@ interface Airport {
   latitude: number;
   longitude: number;
   timezone: string;
+}
+
+function buildDeeplink(
+  origin: string,
+  destination: string,
+  departDate: string,
+  returnDate: string,
+  marker: string,
+  tripType: TripType
+): string {
+  const formatDate = (d: string) => {
+    const [, mm, dd] = d.split("-");
+    return `${dd}${mm}`;
+  };
+  // one_way: trailing 1 means one-way; round_trip includes return date
+  const path =
+    tripType === "one_way"
+      ? `/search/${origin}${formatDate(departDate)}${destination}1`
+      : `/search/${origin}${formatDate(departDate)}${destination}${formatDate(returnDate)}1`;
+  return `https://www.aviasales.com${path}?marker=${marker}`;
 }
 
 function isValidIATA(code: string): boolean {
@@ -91,7 +98,6 @@ Deno.serve(async (req) => {
     return errorResponse("Method not allowed", 405);
   }
 
-  // Parse and validate input
   let body: RequestBody;
   try {
     body = await req.json();
@@ -99,11 +105,24 @@ Deno.serve(async (req) => {
     return errorResponse("Invalid JSON body", 400);
   }
 
-  const { destination, date_start, date_end, origin_region } = body;
+  const {
+    destination,
+    trip_type = "one_way",
+    date_start,
+    date_end,
+    origin_region,
+  } = body;
 
   if (!destination || !isValidIATA(destination)) {
     return errorResponse(
       "destination is required and must be a 3-letter uppercase IATA code",
+      400
+    );
+  }
+
+  if (!VALID_TRIP_TYPES.includes(trip_type as TripType)) {
+    return errorResponse(
+      `trip_type must be one of: ${VALID_TRIP_TYPES.join(", ")}`,
       400
     );
   }
@@ -137,7 +156,6 @@ Deno.serve(async (req) => {
     );
   }
 
-  // Build Travelpayouts API URL
   const token = Deno.env.get("TRAVELPAYOUTS_TOKEN");
   if (!token) {
     return errorResponse("Server misconfiguration: missing API token", 500);
@@ -156,7 +174,10 @@ Deno.serve(async (req) => {
     token,
   });
 
-  // If date_start provided, add period params for the month containing date_start
+  if (trip_type === "one_way") {
+    params.set("one_way", "true");
+  }
+
   if (date_start) {
     const d = new Date(date_start);
     const beginningOfPeriod = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
@@ -186,8 +207,6 @@ Deno.serve(async (req) => {
 
   let results = apiData.data;
 
-  // Post-fetch date filter: the API returns the entire month's cache,
-  // so we must filter to entries within [date_start, date_end]
   if (date_start || date_end) {
     results = results.filter((r) => {
       if (date_start && r.depart_date < date_start) return false;
@@ -196,12 +215,10 @@ Deno.serve(async (req) => {
     });
   }
 
-  // Create Supabase client for airport lookups
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-  // Fetch all airports we need (by the origin IATA codes in results)
   const originCodes = [...new Set(results.map((r) => r.origin))];
 
   let airports: Airport[] = [];
@@ -220,7 +237,6 @@ Deno.serve(async (req) => {
 
   const airportMap = new Map(airports.map((a) => [a.iata_code, a]));
 
-  // Region filter: server-side, after API response
   if (origin_region) {
     const regionCodes = new Set(
       airports.filter((a) => a.region === origin_region).map((a) => a.iata_code)
@@ -228,14 +244,19 @@ Deno.serve(async (req) => {
     results = results.filter((r) => regionCodes.has(r.origin));
   }
 
-  // Enrich results and build deeplinks
   const enriched = results
     .map((r) => {
       const airport = airportMap.get(r.origin);
-      if (!airport) return null; // skip origins not in our airports table
+      if (!airport) return null;
 
-      // Build deeplink from flight data
-      const deeplink = buildDeeplink(r.origin, r.destination, r.depart_date, r.return_date, marker);
+      const deeplink = buildDeeplink(
+        r.origin,
+        r.destination,
+        r.depart_date,
+        r.return_date,
+        marker,
+        trip_type as TripType
+      );
 
       return {
         origin_iata: r.origin,
@@ -255,7 +276,6 @@ Deno.serve(async (req) => {
     })
     .filter(Boolean);
 
-  // Sort by price ascending (should already be sorted, but enforce)
   enriched.sort((a, b) => a!.price - b!.price);
 
   return new Response(JSON.stringify(enriched), {
