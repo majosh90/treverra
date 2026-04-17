@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -34,6 +34,8 @@ import {
   type AirportSelection,
 } from "@/components/DestinationAutocomplete";
 
+const HOME_AIRPORT_KEY = "treverra:home_airport";
+
 const REGIONS = [
   { value: "europe", label: "Europe" },
   { value: "north_america", label: "North America" },
@@ -51,6 +53,14 @@ const regionValues = REGIONS.map((r) => r.value);
 
 const searchFormSchema = z
   .object({
+    homeAirport: z
+      .object({
+        iata_code: z.string().min(1),
+        city: z.string().min(1),
+        country: z.string().min(1),
+      })
+      .nullable()
+      .optional(),
     destination: z
       .object({
         iata_code: z.string().min(1),
@@ -88,6 +98,17 @@ const searchFormSchema = z
         }
       }
     }
+    if (
+      data.homeAirport &&
+      data.destination &&
+      data.homeAirport.iata_code === data.destination.iata_code
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Home airport must differ from destination",
+        path: ["homeAirport"],
+      });
+    }
   });
 
 type SearchFormValues = z.infer<typeof searchFormSchema>;
@@ -100,10 +121,30 @@ export interface SearchParams {
   date_start?: string;
   date_end?: string;
   origin_region?: string;
+  home_airport?: AirportSelection;
 }
 
 interface SearchFormProps {
   onSearch: (params: SearchParams) => void;
+}
+
+function loadHomeAirport(): AirportSelection | null {
+  try {
+    const raw = localStorage.getItem(HOME_AIRPORT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed.iata_code === "string" &&
+      typeof parsed.city === "string" &&
+      typeof parsed.country === "string"
+    ) {
+      return parsed as AirportSelection;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
 }
 
 export function SearchForm({ onSearch }: SearchFormProps) {
@@ -111,6 +152,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
     resolver: zodResolver(searchFormSchema),
     mode: "onChange",
     defaultValues: {
+      homeAirport: null,
       destination: null,
       tripType: "one_way",
       dateMode: "flexible",
@@ -119,8 +161,16 @@ export function SearchForm({ onSearch }: SearchFormProps) {
     },
   });
 
+  // Hydrate home airport from localStorage on mount
+  useEffect(() => {
+    const stored = loadHomeAirport();
+    if (stored) {
+      form.setValue("homeAirport", stored, { shouldValidate: false });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const dateMode = form.watch("dateMode");
-  const flexibility = form.watch("flexibility");
 
   const [targetDateOpen, setTargetDateOpen] = useState(false);
   const [rangeStartOpen, setRangeStartOpen] = useState(false);
@@ -131,6 +181,10 @@ export function SearchForm({ onSearch }: SearchFormProps) {
       destination: data.destination as AirportSelection,
       trip_type: data.tripType,
     };
+
+    if (data.homeAirport) {
+      params.home_airport = data.homeAirport as AirportSelection;
+    }
 
     if (data.dateMode === "flexible" && data.targetDate) {
       const start = subDays(data.targetDate, data.flexibility);
@@ -152,6 +206,38 @@ export function SearchForm({ onSearch }: SearchFormProps) {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+        {/* Home airport (optional, persisted) */}
+        <FormField
+          control={form.control}
+          name="homeAirport"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Flying from (optional)</FormLabel>
+              <FormControl>
+                <DestinationAutocomplete
+                  value={(field.value as AirportSelection | null | undefined) ?? null}
+                  onChange={(selection) => {
+                    field.onChange(selection);
+                    try {
+                      if (selection) {
+                        localStorage.setItem(
+                          HOME_AIRPORT_KEY,
+                          JSON.stringify(selection)
+                        );
+                      } else {
+                        localStorage.removeItem(HOME_AIRPORT_KEY);
+                      }
+                    } catch {
+                      // ignore storage errors
+                    }
+                  }}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
         {/* Destination */}
         <FormField
           control={form.control}

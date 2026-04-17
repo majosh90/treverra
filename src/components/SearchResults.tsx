@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { FlightResultCard, type FlightResult } from "@/components/FlightResultCard";
+import { ComparisonBanner } from "@/components/ComparisonBanner";
 import type { SearchParams } from "@/components/SearchForm";
 
 interface SearchResultsProps {
@@ -12,7 +13,20 @@ interface SearchResultsProps {
   onClearRegion: () => void;
 }
 
-async function fetchFlights(params: SearchParams): Promise<FlightResult[]> {
+interface DirectFlight {
+  available: boolean;
+  price: number | null;
+  depart_date: string | null;
+}
+
+interface SearchFlightsResponse {
+  results: FlightResult[];
+  direct_flight: DirectFlight;
+}
+
+async function fetchFlights(
+  params: SearchParams
+): Promise<SearchFlightsResponse> {
   const body: Record<string, string> = {
     destination: params.destination.iata_code,
     trip_type: params.trip_type,
@@ -20,6 +34,7 @@ async function fetchFlights(params: SearchParams): Promise<FlightResult[]> {
   if (params.date_start) body.date_start = params.date_start;
   if (params.date_end) body.date_end = params.date_end;
   if (params.origin_region) body.origin_region = params.origin_region;
+  if (params.home_airport) body.home_airport = params.home_airport.iata_code;
 
   const { data, error } = await supabase.functions.invoke("search-flights", {
     body,
@@ -29,11 +44,11 @@ async function fetchFlights(params: SearchParams): Promise<FlightResult[]> {
     throw new Error(error.message || "Failed to fetch flights");
   }
 
-  return data as FlightResult[];
+  return data as SearchFlightsResponse;
 }
 
 export function SearchResults({ searchParams, onClearRegion }: SearchResultsProps) {
-  const { data, isLoading, isError, error } = useQuery<FlightResult[]>({
+  const { data, isLoading, isError } = useQuery<SearchFlightsResponse>({
     queryKey: [
       "search-flights",
       searchParams?.destination.iata_code,
@@ -41,6 +56,7 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
       searchParams?.date_end,
       searchParams?.origin_region,
       searchParams?.trip_type,
+      searchParams?.home_airport?.iata_code,
     ],
     queryFn: () => fetchFlights(searchParams!),
     enabled: !!searchParams,
@@ -69,7 +85,10 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
     );
   }
 
-  if (!data || data.length === 0) {
+  const results = data?.results ?? [];
+  const directFlight = data?.direct_flight;
+
+  if (results.length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 py-12 text-center">
         <p className="text-sm text-muted-foreground">
@@ -84,18 +103,33 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
   }
 
   const showRegion = !searchParams.origin_region;
+  const homeCity = searchParams.home_airport?.city;
+  const destinationCity = searchParams.destination.city;
+  const showBanner =
+    !!searchParams.home_airport &&
+    !!directFlight?.available &&
+    directFlight.price != null;
 
   return (
     <div className="flex flex-col gap-4">
+      {showBanner && homeCity && directFlight?.price != null && (
+        <ComparisonBanner
+          homeCity={homeCity}
+          destinationCity={destinationCity}
+          price={directFlight.price}
+        />
+      )}
       <p className="text-sm text-muted-foreground">
-        {data.length} {data.length === 1 ? "route" : "routes"} found
+        {results.length} {results.length === 1 ? "route" : "routes"} found
       </p>
-      {data.map((flight) => (
+      {results.map((flight) => (
         <FlightResultCard
           key={`${flight.origin_iata}-${flight.depart_date}`}
           flight={flight}
           tripType={searchParams.trip_type}
           showRegion={showRegion}
+          homeCity={homeCity}
+          destinationCity={destinationCity}
         />
       ))}
     </div>
