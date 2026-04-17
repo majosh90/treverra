@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { format, differenceInCalendarDays, addDays, subDays } from "date-fns";
-import { CalendarIcon, Minus, Plus, Search } from "lucide-react";
+import { CalendarIcon, Minus, Plus, Search, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
