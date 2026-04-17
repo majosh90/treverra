@@ -214,24 +214,44 @@ export function SearchForm({ onSearch }: SearchFormProps) {
             <FormItem>
               <FormLabel>Flying from (optional)</FormLabel>
               <FormControl>
-                <DestinationAutocomplete
-                  value={(field.value as AirportSelection | null | undefined) ?? null}
-                  onChange={(selection) => {
-                    field.onChange(selection);
-                    try {
-                      if (selection) {
-                        localStorage.setItem(
-                          HOME_AIRPORT_KEY,
-                          JSON.stringify(selection)
-                        );
-                      } else {
-                        localStorage.removeItem(HOME_AIRPORT_KEY);
+                <div className="relative">
+                  <DestinationAutocomplete
+                    value={(field.value as AirportSelection | null | undefined) ?? null}
+                    onChange={(selection) => {
+                      field.onChange(selection);
+                      try {
+                        if (selection) {
+                          localStorage.setItem(
+                            HOME_AIRPORT_KEY,
+                            JSON.stringify(selection)
+                          );
+                        } else {
+                          localStorage.removeItem(HOME_AIRPORT_KEY);
+                        }
+                      } catch {
+                        // ignore storage errors
                       }
-                    } catch {
-                      // ignore storage errors
-                    }
-                  }}
-                />
+                    }}
+                  />
+                  {field.value && (
+                    <button
+                      type="button"
+                      aria-label="Clear home airport"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        field.onChange(null);
+                        try {
+                          localStorage.removeItem(HOME_AIRPORT_KEY);
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
               </FormControl>
               <FormMessage />
             </FormItem>
