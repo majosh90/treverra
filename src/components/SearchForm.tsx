@@ -183,7 +183,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
     };
 
     if (data.homeAirport) {
-      params.home_airport = data.homeAirport;
+      params.home_airport = data.homeAirport as AirportSelection;
     }
 
     if (data.dateMode === "flexible" && data.targetDate) {
@@ -215,7 +215,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
               <FormLabel>Flying from (optional)</FormLabel>
               <FormControl>
                 <DestinationAutocomplete
-                  value={field.value ?? null}
+                  value={(field.value as AirportSelection | null | undefined) ?? null}
                   onChange={(selection) => {
                     field.onChange(selection);
                     try {
