@@ -51,16 +51,22 @@ const REGIONS = [
 
 const regionValues = REGIONS.map((r) => r.value);
 
-const airportShape = z.object({
-  iata_code: z.string().min(1),
-  city: z.string().min(1),
-  country: z.string().min(1),
-});
-
 const searchFormSchema = z
   .object({
-    homeAirport: airportShape.nullable().optional(),
-    destination: airportShape
+    homeAirport: z
+      .object({
+        iata_code: z.string().min(1),
+        city: z.string().min(1),
+        country: z.string().min(1),
+      })
+      .nullable()
+      .optional(),
+    destination: z
+      .object({
+        iata_code: z.string().min(1),
+        city: z.string().min(1),
+        country: z.string().min(1),
+      })
       .nullable()
       .refine((val): val is AirportSelection => val !== null, {
         message: "Destination is required",
