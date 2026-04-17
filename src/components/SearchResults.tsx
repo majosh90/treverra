@@ -85,8 +85,11 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
     );
   }
 
-  const results = data?.results ?? [];
+  const allResults = data?.results ?? [];
   const directFlight = data?.direct_flight;
+  const results = searchParams.home_airport
+    ? allResults.filter((r) => r.leg1_price != null)
+    : allResults;
 
   if (results.length === 0) {
     return (
