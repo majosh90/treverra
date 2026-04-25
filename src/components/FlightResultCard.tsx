@@ -15,9 +15,11 @@ export interface FlightResult {
   longitude: number;
   price: number;
   depart_date: string;
-  return_date: string;
+  return_date: string | null;
   duration_minutes: number;
   stops: number;
+  // NOTE: distance_km defaults to 0 for SerpApi-sourced rows (SerpApi does not
+  // return distance). Do NOT use this field for sorting or filtering.
   distance_km: number;
   deeplink: string;
   leg1_price?: number | null;
