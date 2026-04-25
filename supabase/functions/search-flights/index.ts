@@ -24,6 +24,18 @@ type Region = (typeof VALID_REGIONS)[number];
 const VALID_TRIP_TYPES = ["one_way", "round_trip"] as const;
 type TripType = (typeof VALID_TRIP_TYPES)[number];
 
+// Tier-1 US origins for SerpApi fan-out
+const TIER1_US_ORIGINS = [
+  "JFK", "LAX", "SFO", "ORD", "MIA",
+  "ATL", "BOS", "IAD", "SEA", "DFW",
+];
+
+const SERPAPI_TIMEOUT_MS = 8000;
+const LEG1_TOP_N = 10;
+const LEG1_CONCURRENCY = 5;
+const LEG1_TIMEOUT_MS = 6000;
+const CACHE_TTL_DAYS = 4;
+
 interface RequestBody {
   destination: string;
   trip_type?: TripType;
@@ -31,6 +43,19 @@ interface RequestBody {
   date_end?: string;
   origin_region?: Region;
   home_airport?: string;
+}
+
+interface NormalizedResult {
+  origin_iata: string;
+  destination_iata: string;
+  price: number;
+  depart_date: string;
+  return_date: string | null;
+  airline: string | null;
+  stops: number | null;
+  duration_minutes: number | null;
+  distance_km: number;
+  source: "travelpayouts" | "serpapi";
 }
 
 interface TravelpayoutsResult {
@@ -42,6 +67,7 @@ interface TravelpayoutsResult {
   value: number;
   distance: number;
   duration: number;
+  gate?: string;
 }
 
 interface Airport {
@@ -55,15 +81,15 @@ interface Airport {
   timezone: string;
 }
 
-const LEG1_TOP_N = 10;
-const LEG1_CONCURRENCY = 5;
-const LEG1_TIMEOUT_MS = 6000;
+// ============================================================
+// Helpers
+// ============================================================
 
 function buildDeeplink(
   origin: string,
   destination: string,
   departDate: string,
-  returnDate: string,
+  returnDate: string | null,
   marker: string,
   tripType: TripType
 ): string {
@@ -72,7 +98,7 @@ function buildDeeplink(
     return `${dd}${mm}`;
   };
   const path =
-    tripType === "one_way"
+    tripType === "one_way" || !returnDate
       ? `/search/${origin}${formatDate(departDate)}${destination}1`
       : `/search/${origin}${formatDate(departDate)}${destination}${formatDate(returnDate)}1`;
   return `https://www.aviasales.com${path}?marker=${marker}`;
@@ -98,6 +124,97 @@ function buildBeginningOfPeriod(dateStart: string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
 }
 
+function computeCacheKey(
+  destination: string,
+  region: Region | undefined,
+  tripType: TripType,
+  dateStart: string | undefined,
+  dateEnd: string | undefined
+): string {
+  const regionPart = region ?? "all";
+  let datePart: string;
+  if (dateStart && dateEnd) {
+    datePart = `range_${dateStart}_${dateEnd}`;
+  } else if (dateStart) {
+    datePart = `flex_${buildBeginningOfPeriod(dateStart)}_30d`;
+  } else {
+    datePart = "any";
+  }
+  return `${destination}|${regionPart}|${datePart}|${tripType}`;
+}
+
+async function runWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let cursor = 0;
+  const runners = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (true) {
+        const idx = cursor++;
+        if (idx >= items.length) return;
+        results[idx] = await worker(items[idx]);
+      }
+    }
+  );
+  await Promise.all(runners);
+  return results;
+}
+
+// ============================================================
+// Travelpayouts
+// ============================================================
+
+async function fetchTravelpayouts(
+  destination: string,
+  tripType: TripType,
+  dateStart: string | undefined,
+  token: string
+): Promise<NormalizedResult[]> {
+  const params = new URLSearchParams({
+    destination,
+    currency: "usd",
+    limit: "100",
+    sorting: "price",
+    token,
+  });
+  if (tripType === "one_way") params.set("one_way", "true");
+  if (dateStart) {
+    params.set("period_type", "month");
+    params.set("beginning_of_period", buildBeginningOfPeriod(dateStart));
+  }
+
+  const url = `https://api.travelpayouts.com/v2/prices/latest?${params.toString()}`;
+
+  try {
+    const response = await fetch(url);
+    if (!response.ok) {
+      console.error("Travelpayouts non-OK:", response.status);
+      return [];
+    }
+    const json = await response.json();
+    if (!json?.data || !Array.isArray(json.data)) return [];
+    return (json.data as TravelpayoutsResult[]).map((r) => ({
+      origin_iata: r.origin,
+      destination_iata: r.destination,
+      price: r.value,
+      depart_date: r.depart_date,
+      return_date: r.return_date || null,
+      airline: r.gate || null,
+      stops: r.number_of_changes,
+      duration_minutes: r.duration,
+      distance_km: r.distance,
+      source: "travelpayouts" as const,
+    }));
+  } catch (err) {
+    console.error("Travelpayouts fetch error:", err);
+    return [];
+  }
+}
+
 async function fetchPriceForOriginDest(
   origin: string,
   destination: string,
@@ -121,7 +238,6 @@ async function fetchPriceForOriginDest(
   }
 
   const url = `https://api.travelpayouts.com/v2/prices/latest?${params.toString()}`;
-
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), LEG1_TIMEOUT_MS);
 
@@ -150,32 +266,233 @@ async function fetchPriceForOriginDest(
   }
 }
 
-async function runWithConcurrency<T, R>(
-  items: T[],
-  limit: number,
-  worker: (item: T) => Promise<R>
-): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let cursor = 0;
-  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (true) {
-      const idx = cursor++;
-      if (idx >= items.length) return;
-      results[idx] = await worker(items[idx]);
-    }
+// ============================================================
+// SerpApi (Google Flights)
+// ============================================================
+
+async function fetchSerpApiSingle(
+  origin: string,
+  destination: string,
+  tripType: TripType,
+  dateStart: string | undefined,
+  dateEnd: string | undefined,
+  apiKey: string
+): Promise<NormalizedResult[]> {
+  const params = new URLSearchParams({
+    engine: "google_flights",
+    departure_id: origin,
+    arrival_id: destination,
+    currency: "USD",
+    hl: "en",
+    api_key: apiKey,
+    type: tripType === "one_way" ? "2" : "1",
   });
-  await Promise.all(runners);
-  return results;
+
+  // Date params: google_flights requires outbound_date (and return_date for round trip)
+  if (dateStart) {
+    params.set("outbound_date", dateStart);
+    if (tripType === "round_trip") {
+      params.set("return_date", dateEnd || dateStart);
+    }
+  } else {
+    // No date provided — use a default 30 days out so the call is valid
+    const future = new Date();
+    future.setDate(future.getDate() + 30);
+    const fallback = future.toISOString().slice(0, 10);
+    params.set("outbound_date", fallback);
+    if (tripType === "round_trip") {
+      const ret = new Date(future);
+      ret.setDate(ret.getDate() + 7);
+      params.set("return_date", ret.toISOString().slice(0, 10));
+    }
+  }
+
+  const url = `https://serpapi.com/search.json?${params.toString()}`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), SERPAPI_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) {
+      console.error(`SerpApi ${origin}→${destination} non-OK:`, response.status);
+      return [];
+    }
+    const json = await response.json();
+    // google_flights returns best_flights and other_flights arrays
+    const flights = [
+      ...(json.best_flights ?? []),
+      ...(json.other_flights ?? []),
+    ];
+    if (flights.length === 0) return [];
+
+    const normalized: NormalizedResult[] = [];
+    for (const f of flights) {
+      const legs = f.flights ?? [];
+      if (legs.length === 0) continue;
+      const firstLeg = legs[0];
+      const lastLeg = legs[legs.length - 1];
+      const departDate =
+        (firstLeg.departure_airport?.time ?? "").slice(0, 10) ||
+        params.get("outbound_date")!;
+      const returnDate =
+        tripType === "round_trip"
+          ? params.get("return_date") || null
+          : null;
+      const totalDuration = f.total_duration ?? null;
+      const stops = Math.max(0, legs.length - 1);
+      const airline = firstLeg.airline ?? null;
+      const price = typeof f.price === "number" ? f.price : null;
+      if (price == null) continue;
+
+      normalized.push({
+        origin_iata: origin,
+        destination_iata: destination,
+        price,
+        depart_date: departDate,
+        return_date: returnDate,
+        airline,
+        stops,
+        duration_minutes: totalDuration,
+        // SerpApi does not return distance — default to 0.
+        // Do NOT use distance_km for sorting/filtering of SerpApi rows.
+        distance_km: 0,
+        source: "serpapi" as const,
+      });
+    }
+    return normalized;
+  } catch (err) {
+    console.error(`SerpApi ${origin}→${destination} error:`, err);
+    return [];
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
+
+async function fetchSerpApiFanout(
+  destination: string,
+  tripType: TripType,
+  dateStart: string | undefined,
+  dateEnd: string | undefined,
+  apiKey: string
+): Promise<NormalizedResult[]> {
+  // 10 parallel calls. Per plan note: monitor rate limits during early testing.
+  // If rate-limited, switch to runWithConcurrency(..., 5, ...) like leg-1.
+  const all = await Promise.all(
+    TIER1_US_ORIGINS.map((origin) =>
+      fetchSerpApiSingle(origin, destination, tripType, dateStart, dateEnd, apiKey)
+    )
+  );
+  return all.flat();
+}
+
+// ============================================================
+// Merging / filtering / enrichment
+// ============================================================
+
+function applyDateWindow(
+  results: NormalizedResult[],
+  dateStart: string | undefined,
+  dateEnd: string | undefined
+): NormalizedResult[] {
+  if (!dateStart && !dateEnd) return results;
+  return results.filter((r) => {
+    if (dateStart && r.depart_date < dateStart) return false;
+    if (dateEnd && r.depart_date > dateEnd) return false;
+    return true;
+  });
+}
+
+function dedupeByOrigin(results: NormalizedResult[]): NormalizedResult[] {
+  const map = new Map<string, NormalizedResult>();
+  for (const r of results) {
+    const existing = map.get(r.origin_iata);
+    // Strict equality tie-breaker: keep the first one seen on exact tie.
+    // Lower price wins; no "close enough" logic.
+    if (!existing || r.price < existing.price) {
+      map.set(r.origin_iata, r);
+    }
+  }
+  return Array.from(map.values());
+}
+
+type EnrichedResult = {
+  origin_iata: string;
+  origin_city: string;
+  origin_country: string;
+  origin_region: string;
+  latitude: number;
+  longitude: number;
+  price: number;
+  depart_date: string;
+  return_date: string | null;
+  duration_minutes: number;
+  stops: number;
+  distance_km: number;
+  deeplink: string;
+  source: "travelpayouts" | "serpapi";
+  leg1_price: number | null;
+  total_price: number | null;
+  savings_vs_direct: number | null;
+};
+
+function enrichResults(
+  results: NormalizedResult[],
+  airportMap: Map<string, Airport>,
+  destination: string,
+  marker: string,
+  tripType: TripType
+): EnrichedResult[] {
+  return results
+    .map((r): EnrichedResult | null => {
+      const airport = airportMap.get(r.origin_iata);
+      if (!airport) return null;
+      const deeplink = buildDeeplink(
+        r.origin_iata,
+        destination,
+        r.depart_date,
+        r.return_date,
+        marker,
+        tripType
+      );
+      return {
+        origin_iata: r.origin_iata,
+        origin_city: airport.city,
+        origin_country: airport.country,
+        origin_region: airport.region,
+        latitude: airport.latitude,
+        longitude: airport.longitude,
+        price: r.price,
+        depart_date: r.depart_date,
+        return_date: r.return_date,
+        duration_minutes: r.duration_minutes ?? 0,
+        stops: r.stops ?? 0,
+        distance_km: r.distance_km,
+        deeplink,
+        source: r.source,
+        leg1_price: null,
+        total_price: null,
+        savings_vs_direct: null,
+      };
+    })
+    .filter((x): x is EnrichedResult => x !== null);
+}
+
+// ============================================================
+// Main handler
+// ============================================================
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
-
   if (req.method !== "POST") {
     return errorResponse("Method not allowed", 405);
   }
+
+  // DEV-ONLY: ?force_refresh=true bypasses cache lookup but still writes after.
+  // Not exposed in UI.
+  const url = new URL(req.url);
+  const forceRefresh = url.searchParams.get("force_refresh") === "true";
 
   let body: RequestBody;
   try {
@@ -193,27 +510,25 @@ Deno.serve(async (req) => {
     home_airport,
   } = body;
 
+  // Validation
   if (!destination || !isValidIATA(destination)) {
     return errorResponse(
       "destination is required and must be a 3-letter uppercase IATA code",
       400
     );
   }
-
   if (!VALID_TRIP_TYPES.includes(trip_type as TripType)) {
     return errorResponse(
       `trip_type must be one of: ${VALID_TRIP_TYPES.join(", ")}`,
       400
     );
   }
-
   if (date_start !== undefined && !isValidDate(date_start)) {
     return errorResponse("date_start must be a valid YYYY-MM-DD date", 400);
   }
   if (date_end !== undefined && !isValidDate(date_end)) {
     return errorResponse("date_end must be a valid YYYY-MM-DD date", 400);
   }
-
   if (date_start && date_end) {
     const start = new Date(date_start);
     const end = new Date(date_end);
@@ -225,7 +540,6 @@ Deno.serve(async (req) => {
       return errorResponse("Date range must not exceed 31 days", 400);
     }
   }
-
   if (
     origin_region !== undefined &&
     !VALID_REGIONS.includes(origin_region as Region)
@@ -235,7 +549,6 @@ Deno.serve(async (req) => {
       400
     );
   }
-
   if (home_airport !== undefined) {
     if (!isValidIATA(home_airport)) {
       return errorResponse(
@@ -249,72 +562,104 @@ Deno.serve(async (req) => {
   }
 
   const token = Deno.env.get("TRAVELPAYOUTS_TOKEN");
-  if (!token) {
-    return errorResponse("Server misconfiguration: missing API token", 500);
-  }
-
+  if (!token) return errorResponse("Server misconfiguration: missing API token", 500);
   const marker = Deno.env.get("TRAVELPAYOUTS_MARKER");
-  if (!marker) {
-    return errorResponse("Server misconfiguration: missing marker", 500);
-  }
-
-  const params = new URLSearchParams({
-    destination,
-    currency: "usd",
-    limit: "100",
-    sorting: "price",
-    token,
-  });
-
-  if (trip_type === "one_way") {
-    params.set("one_way", "true");
-  }
-
-  if (date_start) {
-    params.set("period_type", "month");
-    params.set("beginning_of_period", buildBeginningOfPeriod(date_start));
-  }
-
-  const apiUrl = `https://api.travelpayouts.com/v2/prices/latest?${params.toString()}`;
-
-  let apiData: { data: TravelpayoutsResult[] };
-  try {
-    const response = await fetch(apiUrl);
-    if (!response.ok) {
-      const text = await response.text();
-      console.error("Travelpayouts API error:", response.status, text);
-      return errorResponse("Flight data provider returned an error", 502);
-    }
-    apiData = await response.json();
-  } catch (err) {
-    console.error("Travelpayouts fetch error:", err);
-    return errorResponse("Failed to reach flight data provider", 502);
-  }
-
-  if (!apiData?.data || !Array.isArray(apiData.data)) {
-    return errorResponse("Unexpected response from flight data provider", 502);
-  }
-
-  let results = apiData.data;
-
-  if (date_start || date_end) {
-    results = results.filter((r) => {
-      if (date_start && r.depart_date < date_start) return false;
-      if (date_end && r.depart_date > date_end) return false;
-      return true;
-    });
-  }
-
-  // Exclude home_airport itself from gateway candidates (nonsensical: home -> home -> dest)
-  if (home_airport) {
-    results = results.filter((r) => r.origin !== home_airport);
-  }
+  if (!marker) return errorResponse("Server misconfiguration: missing marker", 500);
+  const serpApiKey = Deno.env.get("SERPAPI_API_KEY");
+  // DEV-ONLY: DEBUG_DISABLE_SERPAPI=true forces Travelpayouts-only path
+  // for testing the fallback. Not exposed in UI.
+  const serpApiDisabled = Deno.env.get("DEBUG_DISABLE_SERPAPI") === "true";
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-  const originCodes = [...new Set(results.map((r) => r.origin))];
+  // Determine if SerpApi should fire (NA-only gate)
+  const shouldUseSerpApi =
+    !serpApiDisabled &&
+    !!serpApiKey &&
+    (origin_region === undefined || origin_region === "north_america");
+
+  // ----- Cache lookup -----
+  const cacheKey = computeCacheKey(
+    destination,
+    origin_region,
+    trip_type as TripType,
+    date_start,
+    date_end
+  );
+
+  let cachedBase: NormalizedResult[] | null = null;
+  if (!forceRefresh) {
+    const cutoff = new Date(Date.now() - CACHE_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const { data: cacheRow, error: cacheErr } = await supabase
+      .from("search_cache")
+      .select("results, updated_at")
+      .eq("cache_key", cacheKey)
+      .gte("updated_at", cutoff)
+      .maybeSingle();
+    if (cacheErr) {
+      console.error("Cache lookup error (non-fatal):", cacheErr);
+    } else if (cacheRow?.results) {
+      cachedBase = cacheRow.results as NormalizedResult[];
+      console.log(`Cache HIT: ${cacheKey}`);
+    } else {
+      console.log(`Cache MISS: ${cacheKey}`);
+    }
+  } else {
+    console.log(`Cache BYPASS (force_refresh): ${cacheKey}`);
+  }
+
+  // ----- Fetch base results (cache miss path) -----
+  let baseResults: NormalizedResult[];
+  if (cachedBase) {
+    baseResults = cachedBase;
+  } else {
+    const [tpResults, spResults] = await Promise.all([
+      fetchTravelpayouts(destination, trip_type as TripType, date_start, token),
+      shouldUseSerpApi
+        ? fetchSerpApiFanout(
+            destination,
+            trip_type as TripType,
+            date_start,
+            date_end,
+            serpApiKey!
+          )
+        : Promise.resolve([] as NormalizedResult[]),
+    ]);
+
+    // Filter window for both sources before merging
+    const tpFiltered = applyDateWindow(tpResults, date_start, date_end);
+    const spFiltered = applyDateWindow(spResults, date_start, date_end);
+
+    // Exclude home_airport itself from gateway candidates
+    const merged = [...tpFiltered, ...spFiltered].filter(
+      (r) => !home_airport || r.origin_iata !== home_airport
+    );
+
+    baseResults = dedupeByOrigin(merged);
+
+    // Write to cache (always, including force_refresh path)
+    const { error: upsertErr } = await supabase
+      .from("search_cache")
+      .upsert(
+        {
+          cache_key: cacheKey,
+          destination_iata: destination,
+          region_filter: origin_region ?? null,
+          date_window_bucket: cacheKey.split("|")[2],
+          trip_type,
+          results: baseResults,
+        },
+        { onConflict: "cache_key" }
+      );
+    if (upsertErr) {
+      console.error("Cache write error (non-fatal):", upsertErr);
+    }
+  }
+
+  // ----- Region / airport lookup + enrichment -----
+  const originCodes = [...new Set(baseResults.map((r) => r.origin_iata))];
   const lookupCodes = home_airport
     ? [...new Set([...originCodes, home_airport, destination])]
     : [...new Set([...originCodes, destination])];
@@ -325,82 +670,39 @@ Deno.serve(async (req) => {
       .from("airports")
       .select("*")
       .in("iata_code", lookupCodes);
-
     if (error) {
       console.error("Airport lookup error:", error);
       return errorResponse("Failed to look up airport data", 500);
     }
     airports = (data as Airport[]) || [];
   }
-
   const airportMap = new Map(airports.map((a) => [a.iata_code, a]));
 
+  // Region filter applied AFTER dedup (per plan)
+  let filteredBase = baseResults;
   if (origin_region) {
     const regionCodes = new Set(
       airports.filter((a) => a.region === origin_region).map((a) => a.iata_code)
     );
-    results = results.filter((r) => regionCodes.has(r.origin));
+    filteredBase = baseResults.filter((r) => regionCodes.has(r.origin_iata));
+  }
+  // Also exclude home_airport from cached set (cache may predate home_airport input)
+  if (home_airport) {
+    filteredBase = filteredBase.filter((r) => r.origin_iata !== home_airport);
   }
 
-  // Build base enriched list (gateway flights from Query 1)
-  type EnrichedResult = {
-    origin_iata: string;
-    origin_city: string;
-    origin_country: string;
-    origin_region: string;
-    latitude: number;
-    longitude: number;
-    price: number;
-    depart_date: string;
-    return_date: string;
-    duration_minutes: number;
-    stops: number;
-    distance_km: number;
-    deeplink: string;
-    leg1_price: number | null;
-    total_price: number | null;
-    savings_vs_direct: number | null;
-  };
+  let enriched = enrichResults(
+    filteredBase,
+    airportMap,
+    destination,
+    marker,
+    trip_type as TripType
+  );
 
-  let enriched: EnrichedResult[] = results
-    .map((r): EnrichedResult | null => {
-      const airport = airportMap.get(r.origin);
-      if (!airport) return null;
-
-      const deeplink = buildDeeplink(
-        r.origin,
-        r.destination,
-        r.depart_date,
-        r.return_date,
-        marker,
-        trip_type as TripType
-      );
-
-      return {
-        origin_iata: r.origin,
-        origin_city: airport.city,
-        origin_country: airport.country,
-        origin_region: airport.region,
-        latitude: airport.latitude,
-        longitude: airport.longitude,
-        price: r.value,
-        depart_date: r.depart_date,
-        return_date: r.return_date,
-        duration_minutes: r.duration,
-        stops: r.number_of_changes,
-        distance_km: r.distance,
-        deeplink,
-        leg1_price: null,
-        total_price: null,
-        savings_vs_direct: null,
-      };
-    })
-    .filter((x): x is EnrichedResult => x !== null);
-
-  // Default sort by gateway price ascending
+  // Default sort: price ascending
   enriched.sort((a, b) => a.price - b.price);
 
-  // Direct flight + leg-1 enrichment (only when home_airport provided)
+  // ----- Home-airport enrichment (per-user, never cached) -----
   let directFlight: {
     available: boolean;
     price: number | null;
@@ -408,7 +710,6 @@ Deno.serve(async (req) => {
   } = { available: false, price: null, depart_date: null };
 
   if (home_airport) {
-    // Query 2: direct home -> destination
     const directResult = await fetchPriceForOriginDest(
       home_airport,
       destination,
@@ -425,7 +726,6 @@ Deno.serve(async (req) => {
       };
     }
 
-    // Query 3: leg-1 prices for top N gateways
     const topGateways = enriched.slice(0, LEG1_TOP_N);
     const leg1Results = await runWithConcurrency(
       topGateways,
@@ -451,7 +751,8 @@ Deno.serve(async (req) => {
       const leg1 = leg1Map.get(g.origin_iata);
       if (leg1 == null) return g;
       const total = leg1 + g.price;
-      const savings = directFlight.price != null ? directFlight.price - total : null;
+      const savings =
+        directFlight.price != null ? directFlight.price - total : null;
       return {
         ...g,
         leg1_price: leg1,
@@ -460,7 +761,7 @@ Deno.serve(async (req) => {
       };
     });
 
-    // Sort: total_price asc, nulls last (fall back to gateway price for null totals)
+    // Sort: total_price asc, nulls last (gateway price as fallback)
     enriched.sort((a, b) => {
       const at = a.total_price;
       const bt = b.total_price;
