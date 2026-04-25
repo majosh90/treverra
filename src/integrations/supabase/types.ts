@@ -47,6 +47,42 @@ export type Database = {
         }
         Relationships: []
       }
+      search_cache: {
+        Row: {
+          cache_key: string
+          created_at: string
+          date_window_bucket: string
+          destination_iata: string
+          id: string
+          region_filter: string | null
+          results: Json
+          trip_type: string
+          updated_at: string
+        }
+        Insert: {
+          cache_key: string
+          created_at?: string
+          date_window_bucket: string
+          destination_iata: string
+          id?: string
+          region_filter?: string | null
+          results: Json
+          trip_type: string
+          updated_at?: string
+        }
+        Update: {
+          cache_key?: string
+          created_at?: string
+          date_window_bucket?: string
+          destination_iata?: string
+          id?: string
+          region_filter?: string | null
+          results?: Json
+          trip_type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

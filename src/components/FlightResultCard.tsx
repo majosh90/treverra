@@ -15,9 +15,11 @@ export interface FlightResult {
   longitude: number;
   price: number;
   depart_date: string;
-  return_date: string;
+  return_date: string | null;
   duration_minutes: number;
   stops: number;
+  // NOTE: distance_km defaults to 0 for SerpApi-sourced rows (SerpApi does not
+  // return distance). Do NOT use this field for sorting or filtering.
   distance_km: number;
   deeplink: string;
   leg1_price?: number | null;
@@ -56,7 +58,7 @@ export function FlightResultCard({
   destinationCity,
 }: FlightResultCardProps) {
   const depart = parseISO(flight.depart_date);
-  const returnDate = parseISO(flight.return_date);
+  const returnDate = flight.return_date ? parseISO(flight.return_date) : null;
 
   const durationLabel =
     tripType === "one_way"
@@ -64,7 +66,7 @@ export function FlightResultCard({
       : `Round-trip time: ${formatDuration(flight.duration_minutes)}`;
 
   const dateDisplay =
-    tripType === "one_way"
+    tripType === "one_way" || !returnDate
       ? format(depart, "MMM d, yyyy")
       : `${format(depart, "MMM d")} → ${format(returnDate, "MMM d, yyyy")}`;
 
