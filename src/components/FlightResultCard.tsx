@@ -58,7 +58,7 @@ export function FlightResultCard({
   destinationCity,
 }: FlightResultCardProps) {
   const depart = parseISO(flight.depart_date);
-  const returnDate = parseISO(flight.return_date);
+  const returnDate = flight.return_date ? parseISO(flight.return_date) : null;
 
   const durationLabel =
     tripType === "one_way"
@@ -66,7 +66,7 @@ export function FlightResultCard({
       : `Round-trip time: ${formatDuration(flight.duration_minutes)}`;
 
   const dateDisplay =
-    tripType === "one_way"
+    tripType === "one_way" || !returnDate
       ? format(depart, "MMM d, yyyy")
       : `${format(depart, "MMM d")} → ${format(returnDate, "MMM d, yyyy")}`;
 
