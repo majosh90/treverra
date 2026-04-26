@@ -101,7 +101,7 @@ export function DestinationAutocomplete({ value, onChange, placeholder = "Where 
           {value ? (
             <span className="truncate">{displayValue}</span>
           ) : (
-            <span className="text-muted-foreground">Where are you going?</span>
+            <span className="text-muted-foreground">{placeholder}</span>
           )}
         </Button>
       </PopoverTrigger>
