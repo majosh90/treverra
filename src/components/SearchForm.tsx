@@ -173,7 +173,8 @@ function loadHomeAirport(): AirportSelection | null {
 export function SearchForm({ onSearch }: SearchFormProps) {
   const form = useForm<SearchFormValues>({
     resolver: zodResolver(searchFormSchema),
-    mode: "onChange",
+    mode: "onSubmit",
+    reValidateMode: "onChange",
     defaultValues: {
       homeAirport: null,
       destination: null,
