@@ -80,7 +80,30 @@ const searchFormSchema = z
     originRegion: z.string().optional(),
   })
   .superRefine((data, ctx) => {
+    if (data.dateMode === "flexible") {
+      if (!data.targetDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Please pick a date",
+          path: ["targetDate"],
+        });
+      }
+    }
     if (data.dateMode === "range") {
+      if (!data.rangeStart) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Please pick a start date",
+          path: ["rangeStart"],
+        });
+      }
+      if (!data.rangeEnd) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Please pick an end date",
+          path: ["rangeEnd"],
+        });
+      }
       if (data.rangeStart && data.rangeEnd) {
         const diff = differenceInCalendarDays(data.rangeEnd, data.rangeStart);
         if (diff < 0) {
@@ -150,7 +173,8 @@ function loadHomeAirport(): AirportSelection | null {
 export function SearchForm({ onSearch }: SearchFormProps) {
   const form = useForm<SearchFormValues>({
     resolver: zodResolver(searchFormSchema),
-    mode: "onChange",
+    mode: "onSubmit",
+    reValidateMode: "onChange",
     defaultValues: {
       homeAirport: null,
       destination: null,
@@ -217,6 +241,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                 <div className="relative">
                   <DestinationAutocomplete
                     value={(field.value as AirportSelection | null | undefined) ?? null}
+                    placeholder="Where are you flying from?"
                     onChange={(selection) => {
                       field.onChange(selection);
                       try {

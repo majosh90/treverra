@@ -21,6 +21,7 @@ export interface AirportSelection {
 interface DestinationAutocompleteProps {
   value: AirportSelection | null;
   onChange: (selection: AirportSelection | null) => void;
+  placeholder?: string;
 }
 
 interface AirportRow {
@@ -29,7 +30,7 @@ interface AirportRow {
   country: string;
 }
 
-export function DestinationAutocomplete({ value, onChange }: DestinationAutocompleteProps) {
+export function DestinationAutocomplete({ value, onChange, placeholder = "Where are you going?" }: DestinationAutocompleteProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AirportRow[]>([]);
@@ -100,7 +101,7 @@ export function DestinationAutocomplete({ value, onChange }: DestinationAutocomp
           {value ? (
             <span className="truncate">{displayValue}</span>
           ) : (
-            <span className="text-muted-foreground">Where are you going?</span>
+            <span className="text-muted-foreground">{placeholder}</span>
           )}
         </Button>
       </PopoverTrigger>
