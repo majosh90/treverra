@@ -241,6 +241,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                 <div className="relative">
                   <DestinationAutocomplete
                     value={(field.value as AirportSelection | null | undefined) ?? null}
+                    placeholder="Where are you flying from?"
                     onChange={(selection) => {
                       field.onChange(selection);
                       try {
