@@ -80,7 +80,30 @@ const searchFormSchema = z
     originRegion: z.string().optional(),
   })
   .superRefine((data, ctx) => {
+    if (data.dateMode === "flexible") {
+      if (!data.targetDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Please pick a date",
+          path: ["targetDate"],
+        });
+      }
+    }
     if (data.dateMode === "range") {
+      if (!data.rangeStart) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Please pick a start date",
+          path: ["rangeStart"],
+        });
+      }
+      if (!data.rangeEnd) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Please pick an end date",
+          path: ["rangeEnd"],
+        });
+      }
       if (data.rangeStart && data.rangeEnd) {
         const diff = differenceInCalendarDays(data.rangeEnd, data.rangeStart);
         if (diff < 0) {
