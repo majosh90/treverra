@@ -4,8 +4,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FlightResultCard, type FlightResult } from "@/components/FlightResultCard";
 import { ComparisonBanner } from "@/components/ComparisonBanner";
+import { MapView } from "@/components/MapView";
+import { useResultsView } from "@/hooks/useResultsView";
 import type { SearchParams } from "@/components/SearchForm";
 
 interface SearchResultsProps {
@@ -48,6 +51,8 @@ async function fetchFlights(
 }
 
 export function SearchResults({ searchParams, onClearRegion }: SearchResultsProps) {
+  const [view, setView] = useResultsView();
+
   const { data, isLoading, isError } = useQuery<SearchFlightsResponse>({
     queryKey: [
       "search-flights",
@@ -113,6 +118,9 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
     !!directFlight?.available &&
     directFlight.price != null;
 
+  const mapDisabled = results.length === 0;
+  const activeView = mapDisabled && view === "map" ? "list" : view;
+
   return (
     <div className="flex flex-col gap-4">
       {showBanner && homeCity && directFlight?.price != null && (
@@ -122,19 +130,57 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
           price={directFlight.price}
         />
       )}
-      <p className="text-sm text-muted-foreground">
-        {results.length} {results.length === 1 ? "route" : "routes"} found
-      </p>
-      {results.map((flight) => (
-        <FlightResultCard
-          key={`${flight.origin_iata}-${flight.depart_date}`}
-          flight={flight}
-          tripType={searchParams.trip_type}
-          showRegion={showRegion}
-          homeCity={homeCity}
-          destinationCity={destinationCity}
-        />
-      ))}
+
+      <Tabs
+        value={activeView}
+        onValueChange={(v) => setView(v as "list" | "map")}
+        className="w-full"
+      >
+        <TabsList className="grid h-11 w-full grid-cols-2">
+          <TabsTrigger value="list" className="min-h-[44px]">
+            List
+          </TabsTrigger>
+          <TabsTrigger
+            value="map"
+            disabled={mapDisabled}
+            className="min-h-[44px]"
+          >
+            Map
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="list" className="flex flex-col gap-4">
+          <p className="text-sm text-muted-foreground">
+            {results.length} {results.length === 1 ? "route" : "routes"} found
+          </p>
+          {results.map((flight) => (
+            <FlightResultCard
+              key={`${flight.origin_iata}-${flight.depart_date}`}
+              flight={flight}
+              tripType={searchParams.trip_type}
+              showRegion={showRegion}
+              homeCity={homeCity}
+              destinationCity={destinationCity}
+            />
+          ))}
+        </TabsContent>
+
+        <TabsContent value="map">
+          <MapView
+            results={results}
+            destination={{
+              iata_code: searchParams.destination.iata_code,
+              city: searchParams.destination.city,
+              latitude: searchParams.destination.latitude,
+              longitude: searchParams.destination.longitude,
+            }}
+            tripType={searchParams.trip_type}
+            showRegion={showRegion}
+            homeCity={homeCity}
+            destinationCity={destinationCity}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
