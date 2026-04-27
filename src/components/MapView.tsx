@@ -1,17 +1,16 @@
-import { useMemo, useState } from "react";
-import { MapContainer, TileLayer } from "react-leaflet";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MapContainer, Marker, TileLayer } from "react-leaflet";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 import type { FlightResult } from "@/components/FlightResultCard";
 import type { TripType } from "@/components/SearchForm";
-import { computePriceTiers, getDisplayPrice } from "./map/priceTiers";
-import { OriginMarker } from "./map/OriginMarker";
+import { computePriceTiers, getDisplayPrice, type PriceTier } from "./map/priceTiers";
 import { DestinationMarker } from "./map/DestinationMarker";
 import { FitBounds } from "./map/FitBounds";
 import { MarkerSheet } from "./map/MarkerSheet";
-import { clusterIconFactory } from "./map/markerIcons";
+import { clusterIconFactory, originPillIcon } from "./map/markerIcons";
 
 interface MapViewProps {
   results: FlightResult[];
@@ -27,6 +26,13 @@ interface MapViewProps {
   destinationCity?: string;
 }
 
+// leaflet.markercluster types aren't bundled with @types/leaflet.
+// Minimal shape we use from the cluster passed to iconCreateFunction.
+interface ClusterLike {
+  getAllChildMarkers: () => L.Marker[];
+  getChildCount: () => number;
+}
+
 export function MapView({
   results,
   destination,
@@ -37,7 +43,7 @@ export function MapView({
 }: MapViewProps) {
   const [selected, setSelected] = useState<FlightResult | null>(null);
 
-  // Filter to results with valid coords (defensive — origins should always have them).
+  // Defensive: only plot results with valid, non-zero coordinates.
   const plottable = useMemo(
     () =>
       results.filter(
@@ -61,11 +67,10 @@ export function MapView({
 
   // Cluster: uniform neutral; label = "$min · count"
   const iconCreateFunction = useMemo(
-    () => (cluster: L.MarkerCluster) => {
+    () => (cluster: ClusterLike) => {
       const children = cluster.getAllChildMarkers();
       let min = Infinity;
       for (const m of children) {
-        // We stash price on options; fall back to parsing icon HTML if absent.
         const p = (m.options as { _treverraPrice?: number })._treverraPrice;
         if (typeof p === "number" && p < min) min = p;
       }
@@ -82,8 +87,8 @@ export function MapView({
           center={[destination.latitude, destination.longitude]}
           zoom={3}
           scrollWheelZoom
-          className="h-full w-full"
           worldCopyJump
+          className="h-full w-full"
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
@@ -104,10 +109,10 @@ export function MapView({
             showCoverageOnHover={false}
             spiderfyOnMaxZoom
             maxClusterRadius={50}
-            iconCreateFunction={iconCreateFunction}
+            iconCreateFunction={iconCreateFunction as L.MarkerClusterGroupOptions["iconCreateFunction"]}
           >
             {plottable.map((flight) => (
-              <OriginMarkerWrapper
+              <OriginMarkerInline
                 key={`${flight.origin_iata}-${flight.depart_date}`}
                 flight={flight}
                 tier={tiers.tierFor(flight)}
@@ -132,53 +137,26 @@ export function MapView({
 }
 
 /**
- * Thin wrapper: stamps a numeric price into the underlying Leaflet marker
- * options so the cluster iconCreateFunction can compute min price without
- * re-parsing icon HTML.
+ * Inline marker that stamps its numeric display price into the underlying
+ * Leaflet marker options. The cluster iconCreateFunction reads this to
+ * compute min price without parsing icon HTML.
  */
-function OriginMarkerWrapper({
+function OriginMarkerInline({
   flight,
   tier,
   onSelect,
 }: {
   flight: FlightResult;
-  tier: ReturnType<ReturnType<typeof computePriceTiers>["tierFor"]>;
+  tier: PriceTier;
   onSelect: (f: FlightResult) => void;
 }) {
-  // Patch options post-mount via ref.
   const price = Math.round(getDisplayPrice(flight));
-  return (
-    <OriginMarkerWithPrice
-      flight={flight}
-      tier={tier}
-      price={price}
-      onSelect={onSelect}
-    />
-  );
-}
-
-import { useEffect, useRef } from "react";
-import { Marker } from "react-leaflet";
-import { originPillIcon } from "./map/markerIcons";
-
-function OriginMarkerWithPrice({
-  flight,
-  tier,
-  price,
-  onSelect,
-}: {
-  flight: FlightResult;
-  tier: ReturnType<ReturnType<typeof computePriceTiers>["tierFor"]>;
-  price: number;
-  onSelect: (f: FlightResult) => void;
-}) {
-  const ref = useRef<L.Marker | null>(null);
   const icon = useMemo(() => originPillIcon(tier, price), [tier, price]);
+  const ref = useRef<L.Marker | null>(null);
 
   useEffect(() => {
     if (ref.current) {
-      (ref.current.options as { _treverraPrice?: number })._treverraPrice =
-        price;
+      (ref.current.options as { _treverraPrice?: number })._treverraPrice = price;
     }
   }, [price]);
 
