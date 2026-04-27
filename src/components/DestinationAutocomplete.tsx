@@ -16,6 +16,8 @@ export interface AirportSelection {
   iata_code: string;
   city: string;
   country: string;
+  latitude: number;
+  longitude: number;
 }
 
 interface DestinationAutocompleteProps {
@@ -28,6 +30,8 @@ interface AirportRow {
   iata_code: string;
   city: string;
   country: string;
+  latitude: number;
+  longitude: number;
 }
 
 export function DestinationAutocomplete({ value, onChange, placeholder = "Where are you going?" }: DestinationAutocompleteProps) {
@@ -48,7 +52,7 @@ export function DestinationAutocomplete({ value, onChange, placeholder = "Where 
     const pattern = `%${q}%`;
     const { data, error } = await supabase
       .from("airports")
-      .select("iata_code, city, country")
+      .select("iata_code, city, country, latitude, longitude")
       .or(`city.ilike.${pattern},iata_code.ilike.${pattern}`)
       .limit(8);
 
@@ -78,6 +82,8 @@ export function DestinationAutocomplete({ value, onChange, placeholder = "Where 
         iata_code: airport.iata_code,
         city: airport.city,
         country: airport.country,
+        latitude: airport.latitude,
+        longitude: airport.longitude,
       });
     }
     setOpen(false);

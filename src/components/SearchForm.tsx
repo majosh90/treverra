@@ -58,6 +58,8 @@ const searchFormSchema = z
         iata_code: z.string().min(1),
         city: z.string().min(1),
         country: z.string().min(1),
+        latitude: z.number(),
+        longitude: z.number(),
       })
       .nullable()
       .optional(),
@@ -66,6 +68,8 @@ const searchFormSchema = z
         iata_code: z.string().min(1),
         city: z.string().min(1),
         country: z.string().min(1),
+        latitude: z.number(),
+        longitude: z.number(),
       })
       .nullable()
       .refine((val): val is AirportSelection => val !== null, {
@@ -160,10 +164,14 @@ function loadHomeAirport(): AirportSelection | null {
       parsed &&
       typeof parsed.iata_code === "string" &&
       typeof parsed.city === "string" &&
-      typeof parsed.country === "string"
+      typeof parsed.country === "string" &&
+      typeof parsed.latitude === "number" &&
+      typeof parsed.longitude === "number"
     ) {
       return parsed as AirportSelection;
     }
+    // Schema mismatch (older entry missing lat/lon) — silently drop.
+    localStorage.removeItem(HOME_AIRPORT_KEY);
   } catch {
     // ignore
   }
