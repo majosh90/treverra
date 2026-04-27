@@ -109,7 +109,7 @@ export function MapView({
             showCoverageOnHover={false}
             spiderfyOnMaxZoom
             maxClusterRadius={50}
-            iconCreateFunction={iconCreateFunction as L.MarkerClusterGroupOptions["iconCreateFunction"]}
+            iconCreateFunction={iconCreateFunction as unknown as (cluster: L.Marker) => L.DivIcon}
           >
             {plottable.map((flight) => (
               <OriginMarkerInline
