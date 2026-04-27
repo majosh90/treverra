@@ -1,11 +1,15 @@
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FlightResultCard, type FlightResult } from "@/components/FlightResultCard";
 import { ComparisonBanner } from "@/components/ComparisonBanner";
+import { MapView } from "@/components/MapView";
+import { useResultsView } from "@/hooks/useResultsView";
 import type { SearchParams } from "@/components/SearchForm";
 
 interface SearchResultsProps {
