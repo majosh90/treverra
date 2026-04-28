@@ -104,6 +104,44 @@ function buildDeeplink(
   return `https://www.aviasales.com${path}?marker=${marker}`;
 }
 
+// Timezone-safe +N day arithmetic on YYYY-MM-DD calendar dates.
+function addDaysISO(iso: string, days: number): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return null;
+  const [, y, mo, d] = m;
+  const t = Date.UTC(+y, +mo - 1, +d) + days * 86_400_000;
+  const dt = new Date(t);
+  const yyyy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+// Aviasales multi-city affiliate URL for two-leg (home → gateway → final dest).
+// Bracketed segment keys are pre-encoded (%5B / %5D) since URLSearchParams would
+// not preserve the segments[N][field] shape cleanly.
+function buildMultiCityDeeplink(
+  home: string,
+  gateway: string,
+  finalDest: string,
+  leg1Date: string,
+  leg2Date: string,
+  marker: string
+): string {
+  const enc = encodeURIComponent;
+  const seg = (i: number, o: string, d: string, date: string) =>
+    `segments%5B${i}%5D%5Borigin_iata%5D=${enc(o)}` +
+    `&segments%5B${i}%5D%5Bdestination_iata%5D=${enc(d)}` +
+    `&segments%5B${i}%5D%5Bdepart_date%5D=${enc(date)}`;
+  return (
+    "https://search.aviasales.com/flights/?" +
+    seg(0, home, gateway, leg1Date) +
+    "&" +
+    seg(1, gateway, finalDest, leg2Date) +
+    `&adults=1&marker=${enc(marker)}`
+  );
+}
+
 function isValidIATA(code: string): boolean {
   return /^[A-Z]{3}$/.test(code);
 }
@@ -747,14 +785,35 @@ Deno.serve(async (req) => {
       if (r) leg1Map.set(g.origin_iata, r.value);
     });
 
+    // v1 simplification: round-trip + home_airport uses two-segment one-way pattern.
+    // Four-segment expansion (home → gateway → dest → gateway → home) deferred post-launch.
     enriched = enriched.map((g) => {
       const leg1 = leg1Map.get(g.origin_iata);
       if (leg1 == null) return g;
       const total = leg1 + g.price;
       const savings =
         directFlight.price != null ? directFlight.price - total : null;
+
+      // Multi-city deeplink for the stitched two-leg booking handoff.
+      // LEG2_DATE = LEG1_DATE + 3 days. v1 intentional: if leg2Date falls outside
+      // the user's stated date_end window, that's acceptable — stopover travelers
+      // are implicitly flexible and can adjust on Aviasales. Refinement deferred.
+      const leg2Date = date_start ? addDaysISO(date_start, 3) : null;
+      const newDeeplink =
+        date_start && leg2Date
+          ? buildMultiCityDeeplink(
+              home_airport,
+              g.origin_iata,
+              destination,
+              date_start,
+              leg2Date,
+              marker
+            )
+          : g.deeplink; // defensive fallback to existing single-leg URL
+
       return {
         ...g,
+        deeplink: newDeeplink,
         leg1_price: leg1,
         total_price: total,
         savings_vs_direct: savings,
