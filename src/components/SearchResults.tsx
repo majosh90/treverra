@@ -118,6 +118,13 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
     !!directFlight?.available &&
     directFlight.price != null;
 
+  const showNoDirectHint =
+    !!searchParams.home_airport &&
+    !!homeCity &&
+    results.length > 0 &&
+    results.some((r) => r.leg1_price != null) &&
+    !directFlight?.available;
+
   const mapDisabled = results.length === 0;
   const activeView = mapDisabled && view === "map" ? "list" : view;
 
@@ -129,6 +136,15 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
           destinationCity={destinationCity}
           price={directFlight.price}
         />
+      )}
+
+      {showNoDirectHint && (
+        <Alert>
+          <AlertDescription>
+            No direct {homeCity} → {destinationCity} pricing in this window.
+            Two-leg options below.
+          </AlertDescription>
+        </Alert>
       )}
 
       <Tabs
