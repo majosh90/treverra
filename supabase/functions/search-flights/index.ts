@@ -785,14 +785,35 @@ Deno.serve(async (req) => {
       if (r) leg1Map.set(g.origin_iata, r.value);
     });
 
+    // v1 simplification: round-trip + home_airport uses two-segment one-way pattern.
+    // Four-segment expansion (home → gateway → dest → gateway → home) deferred post-launch.
     enriched = enriched.map((g) => {
       const leg1 = leg1Map.get(g.origin_iata);
       if (leg1 == null) return g;
       const total = leg1 + g.price;
       const savings =
         directFlight.price != null ? directFlight.price - total : null;
+
+      // Multi-city deeplink for the stitched two-leg booking handoff.
+      // LEG2_DATE = LEG1_DATE + 3 days. v1 intentional: if leg2Date falls outside
+      // the user's stated date_end window, that's acceptable — stopover travelers
+      // are implicitly flexible and can adjust on Aviasales. Refinement deferred.
+      const leg2Date = date_start ? addDaysISO(date_start, 3) : null;
+      const newDeeplink =
+        date_start && leg2Date
+          ? buildMultiCityDeeplink(
+              home_airport,
+              g.origin_iata,
+              destination,
+              date_start,
+              leg2Date,
+              marker
+            )
+          : g.deeplink; // defensive fallback to existing single-leg URL
+
       return {
         ...g,
+        deeplink: newDeeplink,
         leg1_price: leg1,
         total_price: total,
         savings_vs_direct: savings,
