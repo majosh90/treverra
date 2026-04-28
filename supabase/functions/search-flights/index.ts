@@ -104,6 +104,44 @@ function buildDeeplink(
   return `https://www.aviasales.com${path}?marker=${marker}`;
 }
 
+// Timezone-safe +N day arithmetic on YYYY-MM-DD calendar dates.
+function addDaysISO(iso: string, days: number): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return null;
+  const [, y, mo, d] = m;
+  const t = Date.UTC(+y, +mo - 1, +d) + days * 86_400_000;
+  const dt = new Date(t);
+  const yyyy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+// Aviasales multi-city affiliate URL for two-leg (home → gateway → final dest).
+// Bracketed segment keys are pre-encoded (%5B / %5D) since URLSearchParams would
+// not preserve the segments[N][field] shape cleanly.
+function buildMultiCityDeeplink(
+  home: string,
+  gateway: string,
+  finalDest: string,
+  leg1Date: string,
+  leg2Date: string,
+  marker: string
+): string {
+  const enc = encodeURIComponent;
+  const seg = (i: number, o: string, d: string, date: string) =>
+    `segments%5B${i}%5D%5Borigin_iata%5D=${enc(o)}` +
+    `&segments%5B${i}%5D%5Bdestination_iata%5D=${enc(d)}` +
+    `&segments%5B${i}%5D%5Bdepart_date%5D=${enc(date)}`;
+  return (
+    "https://search.aviasales.com/flights/?" +
+    seg(0, home, gateway, leg1Date) +
+    "&" +
+    seg(1, gateway, finalDest, leg2Date) +
+    `&adults=1&marker=${enc(marker)}`
+  );
+}
+
 function isValidIATA(code: string): boolean {
   return /^[A-Z]{3}$/.test(code);
 }
