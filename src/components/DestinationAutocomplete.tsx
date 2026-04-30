@@ -24,6 +24,7 @@ interface DestinationAutocompleteProps {
   value: AirportSelection | null;
   onChange: (selection: AirportSelection | null) => void;
   placeholder?: string;
+  triggerClassName?: string;
 }
 
 interface AirportRow {
