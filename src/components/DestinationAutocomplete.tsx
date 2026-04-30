@@ -11,6 +11,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { MapPin } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export interface AirportSelection {
   iata_code: string;
