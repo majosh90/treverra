@@ -238,6 +238,25 @@ export function SearchForm({ onSearch }: SearchFormProps) {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+        {/* Destination */}
+        <FormField
+          control={form.control}
+          name="destination"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Destination</FormLabel>
+              <FormControl>
+                <DestinationAutocomplete
+                  value={field.value}
+                  onChange={field.onChange}
+                  triggerClassName="bg-card"
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
         {/* Home airport (optional, persisted) */}
         <FormField
           control={form.control}
@@ -286,25 +305,6 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                     </button>
                   )}
                 </div>
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        {/* Destination */}
-        <FormField
-          control={form.control}
-          name="destination"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Destination</FormLabel>
-              <FormControl>
-                <DestinationAutocomplete
-                  value={field.value}
-                  onChange={field.onChange}
-                  triggerClassName="bg-card"
-                />
               </FormControl>
               <FormMessage />
             </FormItem>
