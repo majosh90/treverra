@@ -35,7 +35,7 @@ interface AirportRow {
   longitude: number;
 }
 
-export function DestinationAutocomplete({ value, onChange, placeholder = "Where are you going?" }: DestinationAutocompleteProps) {
+export function DestinationAutocomplete({ value, onChange, placeholder = "Where are you going?", triggerClassName }: DestinationAutocompleteProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AirportRow[]>([]);
