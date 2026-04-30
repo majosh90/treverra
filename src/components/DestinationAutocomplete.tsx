@@ -103,7 +103,7 @@ export function DestinationAutocomplete({ value, onChange, placeholder = "Where 
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className="w-full justify-start text-left font-normal min-h-[44px]"
+          className={cn("w-full justify-start text-left font-normal min-h-[44px]", triggerClassName)}
         >
           <MapPin className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
           {value ? (
