@@ -1,7 +1,8 @@
 import { useState, useCallback } from "react";
 import { SearchForm, type SearchParams } from "@/components/SearchForm";
 import { SearchResults } from "@/components/SearchResults";
-import { TreverraLockup } from "@/components/brand/TreverraLockup";
+import { TreverraBrandmark } from "@/components/brand/TreverraBrandmark";
+import { TreverraWordmark } from "@/components/brand/TreverraWordmark";
 
 const Index = () => {
   const [searchParams, setSearchParams] = useState<SearchParams | null>(null);
