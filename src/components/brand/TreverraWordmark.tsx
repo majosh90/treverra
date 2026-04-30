@@ -12,12 +12,13 @@ export const TreverraWordmark: React.FC<TreverraWordmarkProps> = ({
   height = 28,
 }) => {
   const fill = variant === 'light' ? '#1C1C1C' : '#F5EFE6';
+  const sizingProps = className ? {} : { height };
 
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 280 32"
-      height={height}
+      {...sizingProps}
       className={className}
       aria-label="TREVERRA"
       role="img"

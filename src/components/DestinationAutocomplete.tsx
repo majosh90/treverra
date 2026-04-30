@@ -11,6 +11,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { MapPin } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export interface AirportSelection {
   iata_code: string;
@@ -24,6 +25,7 @@ interface DestinationAutocompleteProps {
   value: AirportSelection | null;
   onChange: (selection: AirportSelection | null) => void;
   placeholder?: string;
+  triggerClassName?: string;
 }
 
 interface AirportRow {
@@ -34,7 +36,7 @@ interface AirportRow {
   longitude: number;
 }
 
-export function DestinationAutocomplete({ value, onChange, placeholder = "Where are you going?" }: DestinationAutocompleteProps) {
+export function DestinationAutocomplete({ value, onChange, placeholder = "Where are you going?", triggerClassName }: DestinationAutocompleteProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AirportRow[]>([]);
@@ -101,7 +103,7 @@ export function DestinationAutocomplete({ value, onChange, placeholder = "Where 
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className="w-full justify-start text-left font-normal min-h-[44px]"
+          className={cn("w-full justify-start text-left font-normal min-h-[44px]", triggerClassName)}
         >
           <MapPin className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
           {value ? (

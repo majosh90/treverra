@@ -13,14 +13,16 @@ export const TreverraBrandmark: React.FC<TreverraBrandmarkProps> = ({
 }) => {
   const primary = variant === 'light' ? '#C4621D' : '#E8834A';
   const highlight = '#F5D8A8';
+  const sizingProps = className
+    ? {}
+    : { width: size, height: size * 1.2 };
 
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="-46 -46 100 120"
       fill="none"
-      width={size}
-      height={size * 1.2}
+      {...sizingProps}
       className={className}
       aria-label="Treverra"
       role="img"

@@ -250,6 +250,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                   <DestinationAutocomplete
                     value={(field.value as AirportSelection | null | undefined) ?? null}
                     placeholder="Where are you flying from?"
+                    triggerClassName="bg-card"
                     onChange={(selection) => {
                       field.onChange(selection);
                       try {
@@ -302,6 +303,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                 <DestinationAutocomplete
                   value={field.value}
                   onChange={field.onChange}
+                  triggerClassName="bg-card"
                 />
               </FormControl>
               <FormMessage />
@@ -367,7 +369,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                         <Button
                           variant="outline"
                           className={cn(
-                            "w-full justify-start text-left font-normal min-h-[44px]",
+                            "w-full justify-start text-left font-normal min-h-[44px] bg-card",
                             !field.value && "text-muted-foreground"
                           )}
                         >
@@ -405,7 +407,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                       type="button"
                       variant="outline"
                       size="icon"
-                      className="min-h-[44px] min-w-[44px]"
+                      className="min-h-[44px] min-w-[44px] bg-card"
                       disabled={field.value <= 1}
                       onClick={() => field.onChange(Math.max(1, field.value - 1))}
                     >
@@ -420,7 +422,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                       type="button"
                       variant="outline"
                       size="icon"
-                      className="min-h-[44px] min-w-[44px]"
+                      className="min-h-[44px] min-w-[44px] bg-card"
                       disabled={field.value >= 15}
                       onClick={() =>
                         field.onChange(Math.min(15, field.value + 1))
@@ -451,7 +453,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                         <Button
                           variant="outline"
                           className={cn(
-                            "w-full justify-start text-left font-normal min-h-[44px] text-xs sm:text-sm",
+                            "w-full justify-start text-left font-normal min-h-[44px] text-xs sm:text-sm bg-card",
                             !field.value && "text-muted-foreground"
                           )}
                         >
@@ -490,7 +492,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                         <Button
                           variant="outline"
                           className={cn(
-                            "w-full justify-start text-left font-normal min-h-[44px] text-xs sm:text-sm",
+                            "w-full justify-start text-left font-normal min-h-[44px] text-xs sm:text-sm bg-card",
                             !field.value && "text-muted-foreground"
                           )}
                         >
@@ -533,7 +535,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                 }
               >
                 <FormControl>
-                  <SelectTrigger className="min-h-[44px]">
+                  <SelectTrigger className="min-h-[44px] bg-card">
                     <SelectValue placeholder="All regions" />
                   </SelectTrigger>
                 </FormControl>
