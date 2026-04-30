@@ -369,7 +369,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                         <Button
                           variant="outline"
                           className={cn(
-                            "w-full justify-start text-left font-normal min-h-[44px]",
+                            "w-full justify-start text-left font-normal min-h-[44px] bg-card",
                             !field.value && "text-muted-foreground"
                           )}
                         >
