@@ -8,13 +8,13 @@ All colors MUST be HSL.
 
 @layer base {
   :root {
-    --background: 36 43% 93%;
+    --background: 34 50% 92%;
     --foreground: 0 0% 11%;
 
-    --card: 38 44% 97%;
+    --card: 40 50% 99%;
     --card-foreground: 0 0% 11%;
 
-    --popover: 38 44% 97%;
+    --popover: 40 50% 99%;
     --popover-foreground: 0 0% 11%;
 
     --primary: 25 74% 44%;
@@ -32,8 +32,8 @@ All colors MUST be HSL.
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 39 40% 85%;
-    --input: 39 40% 85%;
+    --border: 34 35% 82%;
+    --input: 34 35% 82%;
     --ring: 25 74% 44%;
 
     --radius: 0.5rem;
