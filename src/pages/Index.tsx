@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { SearchForm, type SearchParams } from "@/components/SearchForm";
 import { SearchResults } from "@/components/SearchResults";
+import { TreverraLockup } from "@/components/brand/TreverraLockup";
 
 const Index = () => {
   const [searchParams, setSearchParams] = useState<SearchParams | null>(null);
@@ -15,13 +16,21 @@ const Index = () => {
   }, [searchParams]);
 
   return (
-    <div className="flex min-h-screen flex-col items-center bg-background px-5 pt-16 pb-20">
-      <h1 className="text-4xl font-bold tracking-tight text-foreground">
-        Treverra
-      </h1>
-      <p className="mt-2 text-sm text-muted-foreground">Flights, in reverse.</p>
+    <div className="flex min-h-screen flex-col items-center bg-background px-5 pb-20">
+      <header className="flex w-full flex-col items-center pt-8 md:pt-12">
+        <TreverraLockup variant="light" className="h-9 md:h-11 w-auto" />
+      </header>
 
-      <div className="mt-10 w-full max-w-md space-y-10">
+      <div className="mt-8 flex flex-col items-center text-center">
+        <h1 className="text-3xl md:text-4xl font-medium text-foreground">
+          Flights, in reverse.
+        </h1>
+        <p className="mt-2 text-base md:text-lg text-muted-foreground">
+          A trove of unexpected ways in.
+        </p>
+      </div>
+
+      <div className="mt-10 md:mt-12 w-full max-w-md space-y-10">
         <SearchForm onSearch={handleSearch} />
 
         {searchParams ? (

@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import treverraColors from "./src/lib/treverra-colors";
 
 export default {
   darkMode: ["class"],
@@ -13,7 +14,14 @@ export default {
       },
     },
     extend: {
+      fontFamily: {
+        sans: ['"DM Sans"', "sans-serif"],
+      },
+      letterSpacing: {
+        brand: "0.10em",
+      },
       colors: {
+        ...treverraColors,
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
