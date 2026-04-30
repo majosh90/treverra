@@ -535,7 +535,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                 }
               >
                 <FormControl>
-                  <SelectTrigger className="min-h-[44px]">
+                  <SelectTrigger className="min-h-[44px] bg-card">
                     <SelectValue placeholder="All regions" />
                   </SelectTrigger>
                 </FormControl>
