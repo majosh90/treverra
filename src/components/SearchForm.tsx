@@ -407,7 +407,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                       type="button"
                       variant="outline"
                       size="icon"
-                      className="min-h-[44px] min-w-[44px]"
+                      className="min-h-[44px] min-w-[44px] bg-card"
                       disabled={field.value <= 1}
                       onClick={() => field.onChange(Math.max(1, field.value - 1))}
                     >
