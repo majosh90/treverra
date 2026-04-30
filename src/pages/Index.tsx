@@ -19,7 +19,7 @@ const Index = () => {
   return (
     <div className="flex min-h-screen flex-col items-center bg-background px-5 pb-20">
       <header className="flex w-full flex-col items-center pt-8 md:pt-12">
-        <div className="flex items-center justify-center gap-3">
+        <div className="flex items-center justify-center gap-1.5">
           <TreverraBrandmark variant="light" className="h-16 md:h-20 w-auto" />
           <TreverraWordmark variant="light" className="h-5 md:h-6 w-auto" />
         </div>
