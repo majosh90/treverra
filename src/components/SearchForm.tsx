@@ -303,6 +303,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                 <DestinationAutocomplete
                   value={field.value}
                   onChange={field.onChange}
+                  triggerClassName="bg-card"
                 />
               </FormControl>
               <FormMessage />
