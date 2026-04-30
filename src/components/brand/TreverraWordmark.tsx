@@ -17,21 +17,21 @@ export const TreverraWordmark: React.FC<TreverraWordmarkProps> = ({
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 280 32"
+      viewBox="0 0 180 32"
       {...sizingProps}
       className={className}
       aria-label="TREVERRA"
       role="img"
     >
       <text
-        x="140"
+        x="0"
         y="24"
         fontFamily="'DM Sans', sans-serif"
         fontWeight="500"
         fontSize="24px"
         fill={fill}
         letterSpacing="0.10em"
-        textAnchor="middle"
+        textAnchor="start"
       >
         TREVERRA
       </text>
