@@ -250,6 +250,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                   <DestinationAutocomplete
                     value={(field.value as AirportSelection | null | undefined) ?? null}
                     placeholder="Where are you flying from?"
+                    triggerClassName="bg-card"
                     onChange={(selection) => {
                       field.onChange(selection);
                       try {
