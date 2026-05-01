@@ -14,6 +14,21 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_emails: {
+        Row: {
+          created_at: string
+          email: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+        }
+        Relationships: []
+      }
       airports: {
         Row: {
           city: string
@@ -44,6 +59,87 @@ export type Database = {
           name?: string
           region?: string
           timezone?: string
+        }
+        Relationships: []
+      }
+      post_destinations: {
+        Row: {
+          created_at: string
+          iata_code: string
+          post_id: string
+        }
+        Insert: {
+          created_at?: string
+          iata_code: string
+          post_id: string
+        }
+        Update: {
+          created_at?: string
+          iata_code?: string
+          post_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_destinations_iata_code_fkey"
+            columns: ["iata_code"]
+            isOneToOne: false
+            referencedRelation: "airports"
+            referencedColumns: ["iata_code"]
+          },
+          {
+            foreignKeyName: "post_destinations_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      posts: {
+        Row: {
+          body_markdown: string
+          created_at: string
+          created_by: string | null
+          faqs: Json
+          hero_image_url: string | null
+          id: string
+          meta_description: string | null
+          og_image_url: string | null
+          published_at: string | null
+          slug: string
+          tags: string[]
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          body_markdown?: string
+          created_at?: string
+          created_by?: string | null
+          faqs?: Json
+          hero_image_url?: string | null
+          id?: string
+          meta_description?: string | null
+          og_image_url?: string | null
+          published_at?: string | null
+          slug: string
+          tags?: string[]
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          body_markdown?: string
+          created_at?: string
+          created_by?: string | null
+          faqs?: Json
+          hero_image_url?: string | null
+          id?: string
+          meta_description?: string | null
+          og_image_url?: string | null
+          published_at?: string | null
+          slug?: string
+          tags?: string[]
+          title?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -83,12 +179,42 @@ export type Database = {
         }
         Relationships: []
       }
+      subscribers: {
+        Row: {
+          confirmation_token: string | null
+          confirmed: boolean
+          confirmed_at: string | null
+          email: string
+          id: string
+          source_post_slug: string | null
+          subscribed_at: string
+        }
+        Insert: {
+          confirmation_token?: string | null
+          confirmed?: boolean
+          confirmed_at?: string | null
+          email: string
+          id?: string
+          source_post_slug?: string | null
+          subscribed_at?: string
+        }
+        Update: {
+          confirmation_token?: string | null
+          confirmed?: boolean
+          confirmed_at?: string | null
+          email?: string
+          id?: string
+          source_post_slug?: string | null
+          subscribed_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      is_admin: { Args: never; Returns: boolean }
     }
     Enums: {
       [_ in never]: never
