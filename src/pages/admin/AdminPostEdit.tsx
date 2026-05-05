@@ -1,31 +1,37 @@
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { AlertCircle } from "lucide-react";
+import { useParams } from "react-router-dom";
 import { AdminLayout } from "@/components/admin/AdminLayout";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useAdminPost } from "@/hooks/useAdminPost";
+import { PostEditForm } from "@/components/admin/post-edit/PostEditForm";
+import { PostEditSkeleton } from "@/components/admin/post-edit/PostEditSkeleton";
+import { PostNotFound } from "@/components/admin/post-edit/PostNotFound";
 
 export default function AdminPostEdit() {
   const { id } = useParams<{ id: string }>();
+  const { data, isLoading, isError, error, refetch } = useAdminPost(id);
 
   return (
     <AdminLayout>
-      <div className="space-y-6">
-        <Button asChild variant="ghost" className="h-11 -ml-2">
-          <Link to="/admin/posts">
-            <ArrowLeft className="h-4 w-4" />
-            Back to posts
-          </Link>
-        </Button>
+      {isLoading && <PostEditSkeleton />}
 
-        <div className="space-y-2">
-          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
-            Edit post
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Editing post <code className="font-mono">{id}</code>. Full edit view
-            coming in Phase A4.
-          </p>
-        </div>
-      </div>
+      {isError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Couldn't load post</AlertTitle>
+          <AlertDescription className="space-y-3">
+            <p>{error instanceof Error ? error.message : "Unknown error"}</p>
+            <Button variant="outline" className="h-11" onClick={() => refetch()}>
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {!isLoading && !isError && !data && <PostNotFound />}
+
+      {!isLoading && !isError && data && <PostEditForm key={data.id} post={data} />}
     </AdminLayout>
   );
 }
