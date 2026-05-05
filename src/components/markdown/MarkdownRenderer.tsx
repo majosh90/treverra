@@ -21,10 +21,10 @@ export type MarkdownRendererProps = {
  * map key for <FlightCTA /> must therefore be `flightcta`.
  */
 export function MarkdownRenderer({ source, className, components }: MarkdownRendererProps) {
-  const merged: Components = {
-    flightcta: FlightCTA as unknown as Components["div"],
-    ...components,
-  };
+  const merged = {
+    flightcta: FlightCTA,
+    ...(components ?? {}),
+  } as Components;
 
   return (
     <div
