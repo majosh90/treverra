@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/accordion";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { MarkdownRenderer } from "@/components/markdown/MarkdownRenderer";
+import { FlightCTA } from "@/components/markdown/FlightCTA";
 import { BlogPostSkeleton } from "@/components/blog/BlogPostSkeleton";
 import { BlogPostNotFound } from "@/components/blog/BlogPostNotFound";
 import { BlogSEO } from "@/components/blog/BlogSEO";
@@ -104,7 +105,7 @@ export default function BlogPost() {
             flightcta: ((props: { to?: string; label?: string }) => (
               <FlightCTA {...props} to={props.to ?? primary?.iata ?? undefined} />
             )) as never,
-          }}
+          } as never}
         />
 
         {data.faqs.length > 0 && (
