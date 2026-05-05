@@ -1,1 +1,4 @@
 project_id = "cxqcdjbuxetwecztmkxe"
+
+[functions.sitemap]
+verify_jwt = false

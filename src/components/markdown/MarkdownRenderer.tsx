@@ -1,17 +1,31 @@
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import rehypeRaw from "rehype-raw";
 import { cn } from "@/lib/utils";
+import { FlightCTA } from "./FlightCTA";
 
 export type MarkdownRendererProps = {
   source: string;
   className?: string;
+  components?: Components;
 };
 
 /**
- * Renders Markdown safely (raw HTML stripped by react-markdown's defaults).
- * Reusable in admin previews and public /blog/[slug] (Phase B).
+ * Renders Markdown with raw HTML enabled (rehype-raw) so admin-authored
+ * shortcodes like <FlightCTA /> resolve to React components.
+ *
+ * Trust model: post bodies are admin-only authored (RLS-gated). If user-
+ * generated content enters scope, add rehype-sanitize.
+ *
+ * Note on shortcodes: rehype-raw lowercases tag names (hast). The components
+ * map key for <FlightCTA /> must therefore be `flightcta`.
  */
-export function MarkdownRenderer({ source, className }: MarkdownRendererProps) {
+export function MarkdownRenderer({ source, className, components }: MarkdownRendererProps) {
+  const merged = {
+    flightcta: FlightCTA,
+    ...(components ?? {}),
+  } as Components;
+
   return (
     <div
       className={cn(
@@ -20,7 +34,13 @@ export function MarkdownRenderer({ source, className }: MarkdownRendererProps) {
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{source}</ReactMarkdown>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeRaw]}
+        components={merged}
+      >
+        {source}
+      </ReactMarkdown>
     </div>
   );
 }
