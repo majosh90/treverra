@@ -6,6 +6,7 @@ import {
   RouterProvider,
 } from "react-router-dom";
 import type { ReactNode } from "react";
+import { HelmetProvider } from "react-helmet-async";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -14,6 +15,8 @@ import NotFound from "./pages/NotFound.tsx";
 import AdminLogin from "./pages/admin/AdminLogin.tsx";
 import AdminPostsList from "./pages/admin/AdminPostsList.tsx";
 import AdminPostEdit from "./pages/admin/AdminPostEdit.tsx";
+import BlogList from "./pages/blog/BlogList.tsx";
+import BlogPost from "./pages/blog/BlogPost.tsx";
 import { AuthProvider } from "./contexts/AuthContext";
 import { AdminGate } from "./components/admin/AdminGate";
 
@@ -34,6 +37,8 @@ const router = createBrowserRouter([
     element: <AuthLayout />,
     children: [
       { path: "/", element: <Index /> },
+      { path: "/blog", element: <BlogList /> },
+      { path: "/blog/:slug", element: <BlogPost /> },
       { path: "/admin/login", element: <AdminLogin /> },
       { path: "/admin", element: gated(<Navigate to="/admin/posts" replace />) },
       { path: "/admin/posts", element: gated(<AdminPostsList />) },
@@ -44,13 +49,15 @@ const router = createBrowserRouter([
 ]);
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <RouterProvider router={router} />
-    </TooltipProvider>
-  </QueryClientProvider>
+  <HelmetProvider>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <RouterProvider router={router} />
+      </TooltipProvider>
+    </QueryClientProvider>
+  </HelmetProvider>
 );
 
 export default App;
