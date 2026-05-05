@@ -82,3 +82,27 @@ authenticated users get an empty result set due to RLS.
   RLS + `is_admin()` to authorize writes.
 - If an admin's email changes in the auth provider, update `admin_emails`
   to match the new address — the lookup is purely email-based.
+
+## EXECUTE permission on `is_admin()` — DO NOT REVOKE
+
+`EXECUTE` on `public.is_admin()` is intentionally **GRANTed to the
+`authenticated` role**. This is required for the RLS policies on
+`posts`, `post_destinations`, and `admin_emails` to evaluate — those
+policies call `is_admin()` and the calling role must be able to execute
+the function, otherwise every authenticated read/write fails with:
+
+```
+42501: permission denied for function is_admin
+```
+
+The Supabase Security Linter will flag this as a warning
+(`0029_authenticated_security_definer_function_executable` —
+"Signed-In Users Can Execute SECURITY DEFINER Function"). **This warning
+is expected and must be ignored.** The function only returns a boolean
+based on the caller's own JWT email — it does not leak data, accept
+arbitrary input, or perform privileged actions on behalf of the caller.
+`EXECUTE` remains revoked from `anon` and `public`, so anonymous users
+cannot probe admin status via PostgREST.
+
+Do **not** re-revoke `EXECUTE` from `authenticated` to silence the
+linter. Doing so will break the entire admin surface.
