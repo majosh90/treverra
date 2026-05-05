@@ -91,8 +91,17 @@ export function PostEditForm({ post }: { post: AdminPost }) {
   const queryClient = useQueryClient();
   const isPublished = post.published_at !== null;
 
-  // True from the start for existing posts so we never auto-fill an existing slug.
-  const isSlugTouched = useRef<boolean>((post.slug ?? "").length > 0);
+  // Treat slug as "touched" only if it diverges from the kebab-cased title
+  // (allowing an optional numeric suffix from createDraftPost collision handling).
+  const isSlugTouched = useRef<boolean>(
+    (() => {
+      const slug = post.slug ?? "";
+      if (!slug) return false;
+      const baseSlug = toKebabCase(post.title ?? "");
+      if (!baseSlug) return true;
+      return !new RegExp(`^${baseSlug}(-\\d+)?$`).test(slug);
+    })(),
+  );
 
   const form = useForm<PostEditValues>({
     resolver: zodResolver(postEditSchema),
