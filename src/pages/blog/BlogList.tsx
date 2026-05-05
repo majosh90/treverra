@@ -8,10 +8,10 @@ import {
   PaginationContent,
   PaginationEllipsis,
   PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
 } from "@/components/ui/pagination";
+import { buttonVariants } from "@/components/ui/button";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { AlertCircle } from "lucide-react";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { BlogPostCard } from "@/components/blog/BlogPostCard";
