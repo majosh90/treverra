@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -42,10 +42,22 @@ import { cn } from "@/lib/utils";
 import { MarkdownRenderer } from "@/components/markdown/MarkdownRenderer";
 import { ImageUrlPreview } from "./ImageUrlPreview";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
+import { TagChipInput } from "./TagChipInput";
+import { FAQRepeatingFieldset } from "./FAQRepeatingFieldset";
+import {
+  MultiDestinationSelect,
+  type DestinationLabel,
+} from "./MultiDestinationSelect";
 import { SLUG_REGEX, toKebabCase } from "@/lib/posts/slug";
 import { checkSlugAvailable } from "@/lib/posts/checkSlugAvailable";
-import { adminPostQueryKey, type AdminPost } from "@/hooks/useAdminPost";
+import { adminPostQueryKey } from "@/hooks/useAdminPost";
 import { useUnsavedChangesPrompt } from "@/hooks/useUnsavedChangesPrompt";
+import {
+  formValuesToUpdate,
+  rowToFormValues,
+  type JoinedAdminPost,
+  type PostFormValues,
+} from "@/lib/posts/transforms";
 
 const postEditSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(200, "Max 200 characters"),
@@ -56,40 +68,43 @@ const postEditSchema = z.object({
     .max(100, "Max 100 characters")
     .regex(SLUG_REGEX, "Lowercase letters, numbers, and single hyphens only"),
   body_markdown: z.string().max(100_000),
-  meta_description: z
-    .string()
-    .max(160, "Max 160 characters")
-    .optional()
-    .or(z.literal("")),
-  hero_image_url: z
-    .string()
-    .url("Must be a valid URL")
-    .optional()
-    .or(z.literal("")),
-  og_image_url: z
-    .string()
-    .url("Must be a valid URL")
-    .optional()
-    .or(z.literal("")),
+  meta_description: z.string().max(160, "Max 160 characters").optional().or(z.literal("")),
+  hero_image_url: z.string().url("Must be a valid URL").optional().or(z.literal("")),
+  og_image_url: z.string().url("Must be a valid URL").optional().or(z.literal("")),
+  tags: z
+    .array(z.string().min(1, "Tag can't be empty").max(50, "Max 50 characters per tag"))
+    .max(20, "Max 20 tags")
+    .default([]),
+  faqs: z
+    .array(
+      z.object({
+        question: z
+          .string()
+          .trim()
+          .min(1, "Question required")
+          .max(300, "Max 300 characters"),
+        answer: z
+          .string()
+          .trim()
+          .min(1, "Answer required")
+          .max(2000, "Max 2000 characters"),
+      }),
+    )
+    .max(20, "Max 20 FAQs")
+    .default([]),
+  destinations: z.array(z.string()).default([]),
 });
 
-type PostEditValues = z.infer<typeof postEditSchema>;
-
-function postToValues(post: AdminPost): PostEditValues {
-  return {
-    title: post.title ?? "",
-    slug: post.slug ?? "",
-    body_markdown: post.body_markdown ?? "",
-    meta_description: post.meta_description ?? "",
-    hero_image_url: post.hero_image_url ?? "",
-    og_image_url: post.og_image_url ?? "",
-  };
-}
-
-export function PostEditForm({ post }: { post: AdminPost }) {
+export function PostEditForm({ post }: { post: JoinedAdminPost }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isPublished = post.published_at !== null;
+
+  const initialLabels: DestinationLabel[] = (post.post_destinations ?? []).map((d) => ({
+    iata_code: d.iata_code,
+    city: d.airports?.city ?? null,
+    country: d.airports?.country ?? null,
+  }));
 
   // Treat slug as "touched" only if it diverges from the kebab-cased title
   // (allowing an optional numeric suffix from createDraftPost collision handling).
@@ -103,9 +118,9 @@ export function PostEditForm({ post }: { post: AdminPost }) {
     })(),
   );
 
-  const form = useForm<PostEditValues>({
+  const form = useForm<PostFormValues>({
     resolver: zodResolver(postEditSchema),
-    defaultValues: postToValues(post),
+    defaultValues: rowToFormValues(post),
     mode: "onSubmit",
   });
 
@@ -114,7 +129,7 @@ export function PostEditForm({ post }: { post: AdminPost }) {
 
   // ===== Save mutation =====
   const saveMutation = useMutation({
-    mutationFn: async (values: PostEditValues) => {
+    mutationFn: async (values: PostFormValues) => {
       const isSlugFree = await checkSlugAvailable(values.slug, post.id);
       if (!isSlugFree) {
         const err = new Error(
@@ -123,51 +138,113 @@ export function PostEditForm({ post }: { post: AdminPost }) {
         (err as Error & { kind?: string }).kind = "slug-conflict";
         throw err;
       }
-      const { data, error } = await supabase
+
+      const payload = formValuesToUpdate(values);
+
+      // 1) Update posts row (columns including tags + faqs)
+      const { data: updated, error: updateErr } = await supabase
         .from("posts")
-        .update({
-          title: values.title.trim(),
-          slug: values.slug.trim(),
+        .update(payload.columns)
+        .eq("id", post.id)
+        .select()
+        .single();
+      if (updateErr) throw updateErr;
+
+      // 2) Reconcile post_destinations — DB-always read of prev set
+      try {
+        const { data: prevRows, error: prevErr } = await supabase
+          .from("post_destinations")
+          .select("iata_code")
+          .eq("post_id", post.id);
+        if (prevErr) throw prevErr;
+
+        const prevSet = new Set((prevRows ?? []).map((r) => r.iata_code));
+        const nextSet = new Set(payload.destinations);
+        const toRemove = [...prevSet].filter((i) => !nextSet.has(i));
+        const toAdd = [...nextSet].filter((i) => !prevSet.has(i));
+
+        if (toRemove.length > 0) {
+          const { error: delErr } = await supabase
+            .from("post_destinations")
+            .delete()
+            .eq("post_id", post.id)
+            .in("iata_code", toRemove);
+          if (delErr) throw delErr;
+        }
+        if (toAdd.length > 0) {
+          const { error: insErr } = await supabase
+            .from("post_destinations")
+            .insert(toAdd.map((iata) => ({ post_id: post.id, iata_code: iata })));
+          if (insErr) throw insErr;
+        }
+      } catch (destErr) {
+        const err = new Error((destErr as Error).message) as Error & { kind?: string };
+        err.kind = "destinations-partial";
+        throw err;
+      }
+
+      return updated as JoinedAdminPost;
+    },
+    onMutate: async (values) => {
+      await queryClient.cancelQueries({ queryKey: adminPostQueryKey(post.id) });
+      const prev = queryClient.getQueryData<JoinedAdminPost>(adminPostQueryKey(post.id));
+      if (prev) {
+        const synthDest = values.destinations.map((iata) => {
+          const existing = prev.post_destinations?.find((d) => d.iata_code === iata);
+          return (
+            existing ?? {
+              iata_code: iata,
+              airports: null,
+            }
+          );
+        });
+        queryClient.setQueryData<JoinedAdminPost>(adminPostQueryKey(post.id), {
+          ...prev,
+          title: values.title,
+          slug: values.slug,
           body_markdown: values.body_markdown,
           meta_description: values.meta_description || null,
           hero_image_url: values.hero_image_url || null,
           og_image_url: values.og_image_url || null,
-        })
-        .eq("id", post.id)
-        .select()
-        .single();
-      if (error) throw error;
-      return data as AdminPost;
-    },
-    onMutate: async (values) => {
-      await queryClient.cancelQueries({ queryKey: adminPostQueryKey(post.id) });
-      const prev = queryClient.getQueryData<AdminPost>(adminPostQueryKey(post.id));
-      if (prev) {
-        queryClient.setQueryData<AdminPost>(adminPostQueryKey(post.id), {
-          ...prev,
-          ...values,
-          meta_description: values.meta_description || null,
-          hero_image_url: values.hero_image_url || null,
-          og_image_url: values.og_image_url || null,
+          tags: values.tags,
+          faqs: values.faqs as unknown as JoinedAdminPost["faqs"],
+          post_destinations: synthDest,
         });
       }
       return { prev };
     },
     onError: (err, _values, ctx) => {
+      const e = err as Error & { kind?: string };
+      if (e.kind === "destinations-partial") {
+        // Posts UPDATE succeeded; only destinations failed.
+        // Refetch canonical state, but warn the admin.
+        queryClient.invalidateQueries({ queryKey: adminPostQueryKey(post.id) });
+        queryClient.invalidateQueries({ queryKey: ["admin", "posts"] });
+        toast.error(
+          "Post saved, but destination changes didn't apply. Try saving again — or check your connection.",
+        );
+        return;
+      }
       if (ctx?.prev) {
         queryClient.setQueryData(adminPostQueryKey(post.id), ctx.prev);
       }
-      const e = err as Error & { kind?: string };
       if (e.kind === "slug-conflict") {
         form.setError("slug", { type: "manual", message: e.message });
         return;
       }
       toast.error(`Couldn't save: ${e.message}`);
     },
-    onSuccess: (saved) => {
-      queryClient.setQueryData(adminPostQueryKey(post.id), saved);
+    onSuccess: async () => {
+      const { data: refreshed } = await supabase
+        .from("posts")
+        .select("*, post_destinations(iata_code, airports(city, country))")
+        .eq("id", post.id)
+        .maybeSingle();
+      if (refreshed) {
+        queryClient.setQueryData(adminPostQueryKey(post.id), refreshed);
+        form.reset(rowToFormValues(refreshed as JoinedAdminPost));
+      }
       queryClient.invalidateQueries({ queryKey: ["admin", "posts"] });
-      form.reset(postToValues(saved));
       toast.success("Draft saved");
     },
   });
@@ -186,15 +263,14 @@ export function PostEditForm({ post }: { post: AdminPost }) {
         .select()
         .single();
       if (error) throw error;
-      return data as AdminPost;
+      return data;
     },
-    onSuccess: (saved) => {
-      queryClient.setQueryData(adminPostQueryKey(post.id), saved);
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminPostQueryKey(post.id) });
       queryClient.invalidateQueries({ queryKey: ["admin", "posts"] });
       toast.success("Post published");
     },
     onError: (err) => {
-      // saveMutation already toasts its own errors; only toast publish-step failures
       if (saveMutation.isError) return;
       toast.error(`Couldn't publish: ${(err as Error).message}`);
     },
@@ -210,10 +286,10 @@ export function PostEditForm({ post }: { post: AdminPost }) {
         .select()
         .single();
       if (error) throw error;
-      return data as AdminPost;
+      return data;
     },
-    onSuccess: (saved) => {
-      queryClient.setQueryData(adminPostQueryKey(post.id), saved);
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: adminPostQueryKey(post.id) });
       queryClient.invalidateQueries({ queryKey: ["admin", "posts"] });
       toast.success("Post unpublished");
     },
@@ -250,14 +326,8 @@ export function PostEditForm({ post }: { post: AdminPost }) {
   // ===== Header =====
   const headerActions = (
     <>
-      {/* Desktop actions */}
       <div className="hidden sm:flex items-center gap-2">
-        <Button
-          type="button"
-          onClick={onSubmit}
-          disabled={anyBusy}
-          className="h-11"
-        >
+        <Button type="button" onClick={onSubmit} disabled={anyBusy} className="h-11">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           Save draft
         </Button>
@@ -270,13 +340,7 @@ export function PostEditForm({ post }: { post: AdminPost }) {
               await publishMutation.mutateAsync();
             }}
             trigger={(open) => (
-              <Button
-                type="button"
-                variant="secondary"
-                className="h-11"
-                disabled={anyBusy}
-                onClick={open}
-              >
+              <Button type="button" variant="secondary" className="h-11" disabled={anyBusy} onClick={open}>
                 {publishing && <Loader2 className="h-4 w-4 animate-spin" />}
                 Publish
               </Button>
@@ -307,37 +371,22 @@ export function PostEditForm({ post }: { post: AdminPost }) {
         )}
       </div>
 
-      {/* Mobile actions */}
       <div className="flex sm:hidden items-center gap-2">
-        <Button
-          type="button"
-          onClick={onSubmit}
-          disabled={anyBusy}
-          className="h-11 flex-1"
-        >
+        <Button type="button" onClick={onSubmit} disabled={anyBusy} className="h-11 flex-1">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           Save
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              className="h-11 w-11"
-              aria-label="More actions"
-            >
+            <Button variant="outline" size="icon" className="h-11 w-11" aria-label="More actions">
               <MoreVertical className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             {!isPublished ? (
-              <PublishMenuItem
-                onConfirm={() => publishMutation.mutateAsync().then(() => undefined)}
-              />
+              <PublishMenuItem onConfirm={() => publishMutation.mutateAsync().then(() => undefined)} />
             ) : (
-              <UnpublishMenuItem
-                onConfirm={() => unpublishMutation.mutateAsync().then(() => undefined)}
-              />
+              <UnpublishMenuItem onConfirm={() => unpublishMutation.mutateAsync().then(() => undefined)} />
             )}
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -371,9 +420,15 @@ export function PostEditForm({ post }: { post: AdminPost }) {
           </div>
         </div>
 
-        {/* Desktop: side-by-side; Mobile: tabs */}
         <div className="hidden md:grid md:grid-cols-2 gap-6">
-          <FieldsColumn form={form} isSlugTouched={isSlugTouched} metaDesc={metaDesc} heroUrl={heroUrl} ogUrl={ogUrl} />
+          <FieldsColumn
+            form={form}
+            isSlugTouched={isSlugTouched}
+            metaDesc={metaDesc}
+            heroUrl={heroUrl}
+            ogUrl={ogUrl}
+            initialDestLabels={initialLabels}
+          />
           <PreviewColumn body={bodyMd} />
         </div>
 
@@ -384,7 +439,14 @@ export function PostEditForm({ post }: { post: AdminPost }) {
               <TabsTrigger value="preview" className="h-9">Preview</TabsTrigger>
             </TabsList>
             <TabsContent value="edit" className="mt-4">
-              <FieldsColumn form={form} isSlugTouched={isSlugTouched} metaDesc={metaDesc} heroUrl={heroUrl} ogUrl={ogUrl} />
+              <FieldsColumn
+                form={form}
+                isSlugTouched={isSlugTouched}
+                metaDesc={metaDesc}
+                heroUrl={heroUrl}
+                ogUrl={ogUrl}
+                initialDestLabels={initialLabels}
+              />
             </TabsContent>
             <TabsContent value="preview" className="mt-4">
               <PreviewColumn body={bodyMd} />
@@ -393,7 +455,6 @@ export function PostEditForm({ post }: { post: AdminPost }) {
         </div>
       </form>
 
-      {/* Unsaved changes blocker dialog */}
       <AlertDialog
         open={blocker.state === "blocked"}
         onOpenChange={(open) => {
@@ -426,7 +487,7 @@ export function PostEditForm({ post }: { post: AdminPost }) {
 
 // ===== Sub-components =====
 
-type FormType = ReturnType<typeof useForm<PostEditValues>>;
+type FormType = ReturnType<typeof useForm<PostFormValues>>;
 
 function FieldsColumn({
   form,
@@ -434,15 +495,18 @@ function FieldsColumn({
   metaDesc,
   heroUrl,
   ogUrl,
+  initialDestLabels,
 }: {
   form: FormType;
   isSlugTouched: React.MutableRefObject<boolean>;
   metaDesc: string;
   heroUrl: string;
   ogUrl: string;
+  initialDestLabels: DestinationLabel[];
 }) {
   const metaLen = metaDesc.length;
   const metaOver = metaLen > 160;
+  const tagsValue = form.watch("tags") ?? [];
 
   return (
     <div className="space-y-5">
@@ -549,6 +613,73 @@ function FieldsColumn({
                 className="min-h-[400px] font-mono text-sm"
                 placeholder="Write your post in Markdown…"
               />
+            </FormControl>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+
+      <FormField
+        control={form.control}
+        name="destinations"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>Destinations</FormLabel>
+            <FormControl>
+              <MultiDestinationSelect
+                value={field.value ?? []}
+                onChange={field.onChange}
+                initialLabels={initialDestLabels}
+              />
+            </FormControl>
+            <FormDescription>
+              Cities this post is about. Determines which search results show a "Why visit?" link to this post.
+            </FormDescription>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+
+      <FormField
+        control={form.control}
+        name="tags"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>Tags</FormLabel>
+            <FormControl>
+              <TagChipInput value={field.value ?? []} onChange={field.onChange} />
+            </FormControl>
+            <div className="flex justify-between text-xs">
+              <FormDescription className="text-xs">
+                Press Enter to add a tag. Click X to remove.
+              </FormDescription>
+              <span
+                className={cn(
+                  "text-muted-foreground",
+                  tagsValue.length > 20 && "text-destructive",
+                )}
+              >
+                {tagsValue.length}/20
+              </span>
+            </div>
+            <FormMessage />
+          </FormItem>
+        )}
+      />
+
+      <FormField
+        control={form.control}
+        name="faqs"
+        render={() => (
+          <FormItem>
+            <FormLabel>FAQs</FormLabel>
+            <FormDescription>
+              Add common questions and answers. These appear at the bottom of the post and improve search engine visibility.
+            </FormDescription>
+            <FormControl>
+              <div>
+                <FAQRepeatingFieldset control={form.control} />
+              </div>
             </FormControl>
             <FormMessage />
           </FormItem>

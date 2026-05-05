@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import type { JoinedAdminPost } from "@/lib/posts/transforms";
 
 export type AdminPost = Database["public"]["Tables"]["posts"]["Row"];
 
@@ -14,15 +15,15 @@ export function useAdminPost(id: string | undefined) {
     enabled: Boolean(id),
     staleTime: 30_000,
     refetchOnWindowFocus: true,
-    queryFn: async (): Promise<AdminPost | null> => {
+    queryFn: async (): Promise<JoinedAdminPost | null> => {
       const { data, error } = await supabase
         .from("posts")
-        .select("*")
+        .select("*, post_destinations(iata_code, airports(city, country))")
         .eq("id", id!)
         .maybeSingle();
 
       if (error) throw error;
-      return data;
+      return data as JoinedAdminPost | null;
     },
   });
 }
