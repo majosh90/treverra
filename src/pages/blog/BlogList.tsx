@@ -118,15 +118,30 @@ export default function BlogList() {
               <Pagination className="mt-12">
                 <PaginationContent>
                   <PaginationItem>
-                    <PaginationPrevious
-                      asChild={page > 1}
-                      aria-disabled={page <= 1}
-                      className={
-                        page <= 1 ? "pointer-events-none opacity-50" : ""
-                      }
-                    >
-                      {page > 1 ? <Link to={pageHref(page - 1)}>Previous</Link> : <span>Previous</span>}
-                    </PaginationPrevious>
+                    {page > 1 ? (
+                      <Link
+                        to={pageHref(page - 1)}
+                        aria-label="Previous page"
+                        className={cn(
+                          buttonVariants({ variant: "ghost", size: "default" }),
+                          "gap-1 pl-2.5",
+                        )}
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                        <span>Previous</span>
+                      </Link>
+                    ) : (
+                      <span
+                        aria-disabled
+                        className={cn(
+                          buttonVariants({ variant: "ghost", size: "default" }),
+                          "gap-1 pl-2.5 pointer-events-none opacity-50",
+                        )}
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                        <span>Previous</span>
+                      </span>
+                    )}
                   </PaginationItem>
                   {pageList.map((p, idx) =>
                     p === "ellipsis" ? (
@@ -135,28 +150,46 @@ export default function BlogList() {
                       </PaginationItem>
                     ) : (
                       <PaginationItem key={p}>
-                        <PaginationLink asChild isActive={p === page}>
-                          <Link to={pageHref(p)}>{p}</Link>
-                        </PaginationLink>
+                        <Link
+                          to={pageHref(p)}
+                          aria-current={p === page ? "page" : undefined}
+                          className={cn(
+                            buttonVariants({
+                              variant: p === page ? "outline" : "ghost",
+                              size: "icon",
+                            }),
+                          )}
+                        >
+                          {p}
+                        </Link>
                       </PaginationItem>
                     ),
                   )}
                   <PaginationItem>
-                    <PaginationNext
-                      asChild={page < totalPages}
-                      aria-disabled={page >= totalPages}
-                      className={
-                        page >= totalPages
-                          ? "pointer-events-none opacity-50"
-                          : ""
-                      }
-                    >
-                      {page < totalPages ? (
-                        <Link to={pageHref(page + 1)}>Next</Link>
-                      ) : (
+                    {page < totalPages ? (
+                      <Link
+                        to={pageHref(page + 1)}
+                        aria-label="Next page"
+                        className={cn(
+                          buttonVariants({ variant: "ghost", size: "default" }),
+                          "gap-1 pr-2.5",
+                        )}
+                      >
                         <span>Next</span>
-                      )}
-                    </PaginationNext>
+                        <ChevronRight className="h-4 w-4" />
+                      </Link>
+                    ) : (
+                      <span
+                        aria-disabled
+                        className={cn(
+                          buttonVariants({ variant: "ghost", size: "default" }),
+                          "gap-1 pr-2.5 pointer-events-none opacity-50",
+                        )}
+                      >
+                        <span>Next</span>
+                        <ChevronRight className="h-4 w-4" />
+                      </span>
+                    )}
                   </PaginationItem>
                 </PaginationContent>
               </Pagination>
