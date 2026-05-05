@@ -25,7 +25,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <header className="border-b border-border sticky top-0 z-30 bg-background">
+      <header className="border-b border-border">
         <div className="mx-auto max-w-6xl px-4 py-4 flex items-center justify-between gap-3">
           <Link to="/admin" aria-label="Treverra Admin" className="flex items-center">
             <TreverraLockup height={32} />
