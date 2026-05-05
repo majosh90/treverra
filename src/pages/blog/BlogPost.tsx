@@ -98,7 +98,14 @@ export default function BlogPost() {
           </div>
         </header>
 
-        <MarkdownRenderer source={data.body_markdown} />
+        <MarkdownRenderer
+          source={data.body_markdown}
+          components={{
+            flightcta: ((props: { to?: string; label?: string }) => (
+              <FlightCTA {...props} to={props.to ?? primary?.iata ?? undefined} />
+            )) as never,
+          }}
+        />
 
         {data.faqs.length > 0 && (
           <section className="mt-12">
@@ -118,7 +125,20 @@ export default function BlogPost() {
           </section>
         )}
 
-        <footer className="mt-12 border-t border-border pt-6">
+        <section className="mt-12 border-t border-border pt-8">
+          <FlightCTA
+            to={primary?.iata ?? undefined}
+            label={
+              primary?.city
+                ? `Find flights to ${primary.city}`
+                : primary?.iata
+                  ? `Find flights to ${primary.iata}`
+                  : undefined
+            }
+          />
+        </section>
+
+        <footer className="mt-8 border-t border-border pt-6">
           <Button asChild variant="ghost" className="min-h-11">
             <Link to="/blog">
               <ArrowLeft className="h-4 w-4" />
@@ -126,6 +146,7 @@ export default function BlogPost() {
             </Link>
           </Button>
         </footer>
+
       </article>
     </PublicLayout>
   );
