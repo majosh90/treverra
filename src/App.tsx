@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  RouterProvider,
+} from "react-router-dom";
+import type { ReactNode } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -10,14 +16,8 @@ import AdminPostsList from "./pages/admin/AdminPostsList.tsx";
 import AdminPostEdit from "./pages/admin/AdminPostEdit.tsx";
 import { AuthProvider } from "./contexts/AuthContext";
 import { AdminGate } from "./components/admin/AdminGate";
-import type { ReactNode } from "react";
 
 const queryClient = new QueryClient();
-
-// AuthProvider must wrap every route so children can consume useAuth().
-// With a data router, the simplest pattern is a layout route whose element
-// renders the provider + an Outlet.
-import { Outlet } from "react-router-dom";
 
 function AuthLayout() {
   return (
