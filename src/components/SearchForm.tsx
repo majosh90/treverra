@@ -204,6 +204,41 @@ export function SearchForm({ onSearch }: SearchFormProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Prefill destination from ?destination=IATA on mount
+  useEffect(() => {
+    const raw = searchParams.get("destination");
+    if (!raw) return;
+
+    const iata = raw.trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(iata)) {
+      setSearchParams({}, { replace: true });
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await supabase
+        .from("airports")
+        .select("iata_code, city, country, latitude, longitude")
+        .eq("iata_code", iata)
+        .maybeSingle();
+
+      if (cancelled) return;
+
+      if (!error && data && !form.getValues("destination")) {
+        form.setValue("destination", data, { shouldValidate: false, shouldDirty: false });
+      }
+      setSearchParams({}, { replace: true });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const dateMode = form.watch("dateMode");
 
   const [targetDateOpen, setTargetDateOpen] = useState(false);
