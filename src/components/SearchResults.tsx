@@ -174,8 +174,7 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
             {results.length} {results.length === 1 ? "route" : "routes"} found
           </p>
           {results.map((flight, idx) => {
-            const destIata = searchParams.destination.iata_code;
-            const postsForDest = postsByIata?.get(destIata);
+            const postsForGateway = postsByIata?.get(flight.origin_iata);
             return (
               <Fragment key={`${flight.origin_iata}-${flight.depart_date}-${idx}`}>
                 <FlightResultCard
@@ -185,11 +184,10 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
                   homeCity={homeCity}
                   destinationCity={destinationCity}
                 />
-                {postsForDest && postsForDest.length > 0 && (
+                {postsForGateway && postsForGateway.length > 0 && (
                   <PostLink
-                    iata={destIata}
-                    originIata={flight.origin_iata}
-                    posts={postsForDest}
+                    iata={flight.origin_iata}
+                    posts={postsForGateway}
                   />
                 )}
               </Fragment>

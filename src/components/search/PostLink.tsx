@@ -11,15 +11,14 @@ import type { PostLinkData } from "@/hooks/usePostsByDestination";
 
 interface PostLinkProps {
   iata: string;
-  originIata: string;
   posts: PostLinkData[];
 }
 
-function buildHref(slug: string, originIata: string, iata: string) {
-  return `/blog/${slug}?from=${encodeURIComponent(originIata)}&to=${encodeURIComponent(iata)}`;
+function buildHref(slug: string, iata: string) {
+  return `/blog/${slug}?to=${encodeURIComponent(iata)}`;
 }
 
-export function PostLink({ iata, originIata, posts }: PostLinkProps) {
+export function PostLink({ iata, posts }: PostLinkProps) {
   const { data: city } = useAirportCity(iata);
   const label = city ?? iata;
 
@@ -29,7 +28,7 @@ export function PostLink({ iata, originIata, posts }: PostLinkProps) {
     const post = posts[0];
     return (
       <a
-        href={buildHref(post.slug, originIata, iata)}
+        href={buildHref(post.slug, iata)}
         target="_blank"
         rel="noopener noreferrer"
         className="group -mt-2 inline-flex items-center gap-1.5 self-start px-4 py-2 min-h-[44px] text-sm text-muted-foreground hover:text-foreground transition-colors"
@@ -57,7 +56,7 @@ export function PostLink({ iata, originIata, posts }: PostLinkProps) {
             {posts.map((post) => (
               <li key={post.slug}>
                 <a
-                  href={buildHref(post.slug, originIata, iata)}
+                  href={buildHref(post.slug, iata)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex min-h-[44px] items-center px-2 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors underline-offset-4 hover:underline"
