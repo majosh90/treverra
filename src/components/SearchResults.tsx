@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -8,7 +9,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FlightResultCard, type FlightResult } from "@/components/FlightResultCard";
 import { ComparisonBanner } from "@/components/ComparisonBanner";
 import { MapView } from "@/components/MapView";
+import { PostLink } from "@/components/search/PostLink";
 import { useResultsView } from "@/hooks/useResultsView";
+import { usePostsByDestination } from "@/hooks/usePostsByDestination";
 import type { SearchParams } from "@/components/SearchForm";
 
 interface SearchResultsProps {
@@ -52,6 +55,7 @@ async function fetchFlights(
 
 export function SearchResults({ searchParams, onClearRegion }: SearchResultsProps) {
   const [view, setView] = useResultsView();
+  const { data: postsByIata } = usePostsByDestination();
 
   const { data, isLoading, isError } = useQuery<SearchFlightsResponse>({
     queryKey: [
@@ -169,16 +173,28 @@ export function SearchResults({ searchParams, onClearRegion }: SearchResultsProp
           <p className="text-sm text-muted-foreground">
             {results.length} {results.length === 1 ? "route" : "routes"} found
           </p>
-          {results.map((flight) => (
-            <FlightResultCard
-              key={`${flight.origin_iata}-${flight.depart_date}`}
-              flight={flight}
-              tripType={searchParams.trip_type}
-              showRegion={showRegion}
-              homeCity={homeCity}
-              destinationCity={destinationCity}
-            />
-          ))}
+          {results.map((flight, idx) => {
+            const destIata = searchParams.destination.iata_code;
+            const postsForDest = postsByIata?.get(destIata);
+            return (
+              <Fragment key={`${flight.origin_iata}-${flight.depart_date}-${idx}`}>
+                <FlightResultCard
+                  flight={flight}
+                  tripType={searchParams.trip_type}
+                  showRegion={showRegion}
+                  homeCity={homeCity}
+                  destinationCity={destinationCity}
+                />
+                {postsForDest && postsForDest.length > 0 && (
+                  <PostLink
+                    iata={destIata}
+                    originIata={flight.origin_iata}
+                    posts={postsForDest}
+                  />
+                )}
+              </Fragment>
+            );
+          })}
         </TabsContent>
 
         <TabsContent value="map">
