@@ -17,6 +17,7 @@ import AdminPostsList from "./pages/admin/AdminPostsList.tsx";
 import AdminPostEdit from "./pages/admin/AdminPostEdit.tsx";
 import BlogList from "./pages/blog/BlogList.tsx";
 import BlogPost from "./pages/blog/BlogPost.tsx";
+import Confirm from "./pages/Confirm.tsx";
 import { AuthProvider } from "./contexts/AuthContext";
 import { AdminGate } from "./components/admin/AdminGate";
 
@@ -39,6 +40,7 @@ const router = createBrowserRouter([
       { path: "/", element: <Index /> },
       { path: "/blog", element: <BlogList /> },
       { path: "/blog/:slug", element: <BlogPost /> },
+      { path: "/confirm", element: <Confirm /> },
       { path: "/admin/login", element: <AdminLogin /> },
       { path: "/admin", element: gated(<Navigate to="/admin/posts" replace />) },
       { path: "/admin/posts", element: gated(<AdminPostsList />) },

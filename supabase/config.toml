@@ -2,3 +2,9 @@ project_id = "cxqcdjbuxetwecztmkxe"
 
 [functions.sitemap]
 verify_jwt = false
+
+[functions.subscribe-newsletter]
+verify_jwt = false
+
+[functions.confirm-subscription]
+verify_jwt = false
