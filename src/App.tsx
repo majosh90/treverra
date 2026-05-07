@@ -40,6 +40,7 @@ const router = createBrowserRouter([
       { path: "/", element: <Index /> },
       { path: "/blog", element: <BlogList /> },
       { path: "/blog/:slug", element: <BlogPost /> },
+      { path: "/confirm", element: <Confirm /> },
       { path: "/admin/login", element: <AdminLogin /> },
       { path: "/admin", element: gated(<Navigate to="/admin/posts" replace />) },
       { path: "/admin/posts", element: gated(<AdminPostsList />) },
