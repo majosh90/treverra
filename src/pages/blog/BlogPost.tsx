@@ -16,6 +16,7 @@ import { FlightCTA } from "@/components/markdown/FlightCTA";
 import { BlogPostSkeleton } from "@/components/blog/BlogPostSkeleton";
 import { BlogPostNotFound } from "@/components/blog/BlogPostNotFound";
 import { BlogSEO } from "@/components/blog/BlogSEO";
+import { EmailCaptureForm } from "@/components/blog/EmailCaptureForm";
 import { useBlogPost } from "@/hooks/useBlogPost";
 import {
   derivePrimaryDestination,
