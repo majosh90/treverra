@@ -140,6 +140,10 @@ export default function BlogPost() {
           />
         </section>
 
+        <section className="mt-12 border-t border-border pt-8">
+          <EmailCaptureForm sourcePostSlug={data.slug} />
+        </section>
+
         <footer className="mt-8 border-t border-border pt-6">
           <Button asChild variant="ghost" className="min-h-11">
             <Link to="/blog">
