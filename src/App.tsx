@@ -17,6 +17,7 @@ import AdminPostsList from "./pages/admin/AdminPostsList.tsx";
 import AdminPostEdit from "./pages/admin/AdminPostEdit.tsx";
 import BlogList from "./pages/blog/BlogList.tsx";
 import BlogPost from "./pages/blog/BlogPost.tsx";
+import Confirm from "./pages/Confirm.tsx";
 import { AuthProvider } from "./contexts/AuthContext";
 import { AdminGate } from "./components/admin/AdminGate";
 
