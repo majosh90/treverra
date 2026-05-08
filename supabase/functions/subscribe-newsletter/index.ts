@@ -31,7 +31,7 @@ function rateLimited(ip: string): boolean {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const FROM_ADDRESS = "Treverra <onboarding@resend.dev>";
+const FROM_ADDRESS = "Treverra <hello@treverra.com>";
 
 function buildEmailHtml(confirmUrl: string): string {
   return `<!doctype html><html><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;line-height:1.6;color:#1a1a1a;max-width:560px;margin:0 auto;padding:24px;">
