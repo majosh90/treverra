@@ -3,6 +3,7 @@ import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import { cn } from "@/lib/utils";
 import { FlightCTA } from "./FlightCTA";
+import { Figure } from "./Figure";
 
 export type MarkdownRendererProps = {
   source: string;
@@ -11,20 +12,32 @@ export type MarkdownRendererProps = {
 };
 
 /**
+ * Default shortcode components, available everywhere MarkdownRenderer is used
+ * (public blog + admin preview) without per-call injection.
+ *
+ * `flightcta` is intentionally NOT in here — it needs the post's primary
+ * destination, so BlogPost.tsx injects it per-call via the `components` prop.
+ * Per-call entries override defaults (see merge order below).
+ *
+ * rehype-raw lowercases hast tag names, so <Figure> maps to key `figure`.
+ */
+const defaultComponents: Components = {
+  figure: Figure,
+};
+
+/**
  * Renders Markdown with raw HTML enabled (rehype-raw) so admin-authored
- * shortcodes like <FlightCTA /> resolve to React components.
+ * shortcodes like <FlightCTA> and <Figure> resolve to React components.
  *
  * Trust model: post bodies are admin-only authored (RLS-gated). If user-
  * generated content enters scope, add rehype-sanitize.
- *
- * Note on shortcodes: rehype-raw lowercases tag names (hast). The components
- * map key for <FlightCTA /> must therefore be `flightcta`.
  */
 export function MarkdownRenderer({ source, className, components }: MarkdownRendererProps) {
-  const merged = {
+  const merged: Components = {
+    ...defaultComponents,
     flightcta: FlightCTA,
     ...(components ?? {}),
-  } as Components;
+  };
 
   return (
     <div
