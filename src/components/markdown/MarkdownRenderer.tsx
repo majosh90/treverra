@@ -33,11 +33,14 @@ const defaultComponents: Components = {
  * generated content enters scope, add rehype-sanitize.
  */
 export function MarkdownRenderer({ source, className, components }: MarkdownRendererProps) {
-  const merged: Components = {
+  // `flightcta` is a custom shortcode tag (not a known HTML element), so the
+  // Components type doesn't list it — cast the merged map. `figure` is a real
+  // HTML tag and types cleanly through defaultComponents.
+  const merged = {
     ...defaultComponents,
     flightcta: FlightCTA,
     ...(components ?? {}),
-  };
+  } as Components;
 
   return (
     <div
