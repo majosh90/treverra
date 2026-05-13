@@ -35,6 +35,7 @@ export function useBlogList(page: number) {
           )
           .not("published_at", "is", null)
           .lte("published_at", new Date().toISOString())
+          .order("created_at", { foreignTable: "post_destinations", ascending: true })
           .order("published_at", { ascending: false })
           .range(from, to),
         supabase
