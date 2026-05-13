@@ -33,6 +33,7 @@ async function fetchAdminPosts(): Promise<AdminPostRow[]> {
       `id, slug, title, published_at, updated_at,
        post_destinations ( iata_code, airports ( city, country ) )`,
     )
+    .order("created_at", { foreignTable: "post_destinations", ascending: true })
     .order("published_at", { ascending: true, nullsFirst: true })
     .order("updated_at", { ascending: false });
 

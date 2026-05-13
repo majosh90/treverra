@@ -1,6 +1,6 @@
 /**
- * Picks the primary destination for a post: the first by alphabetical IATA code.
- * Used by the admin posts list and (planned) Phase C search-result integration.
+ * Picks the primary destination for a post: the first element by insertion order.
+ * Callers are responsible for ordering the query by `post_destinations.created_at ASC`.
  */
 export interface PostDestinationRow {
   iata_code: string;
@@ -17,8 +17,7 @@ export function derivePrimaryDestination(
   rows: PostDestinationRow[] | null | undefined,
 ): PrimaryDestination | null {
   if (!rows || rows.length === 0) return null;
-  const sorted = [...rows].sort((a, b) => a.iata_code.localeCompare(b.iata_code));
-  const first = sorted[0];
+  const first = rows[0];
   return {
     iata: first.iata_code,
     city: first.airports?.city ?? null,

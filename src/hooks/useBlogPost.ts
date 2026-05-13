@@ -50,6 +50,7 @@ export function useBlogPost(slug: string | undefined) {
           "id, slug, title, body_markdown, hero_image_url, meta_description, og_image_url, tags, faqs, published_at, updated_at, post_destinations(iata_code, airports(city, country))",
         )
         .eq("slug", slug!)
+        .order("created_at", { foreignTable: "post_destinations", ascending: true })
         .not("published_at", "is", null)
         .lte("published_at", new Date().toISOString())
         .maybeSingle();
