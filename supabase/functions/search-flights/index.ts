@@ -134,7 +134,7 @@ function buildMultiCityDeeplink(
     `&segments%5B${i}%5D%5Bdestination_iata%5D=${enc(d)}` +
     `&segments%5B${i}%5D%5Bdepart_date%5D=${enc(date)}`;
   return (
-    "https://search.aviasales.com/flights/?" +
+    "https://aviasales.com/?" +
     seg(0, home, gateway, leg1Date) +
     "&" +
     seg(1, gateway, finalDest, leg2Date) +
