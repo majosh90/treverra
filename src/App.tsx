@@ -20,12 +20,14 @@ import BlogPost from "./pages/blog/BlogPost.tsx";
 import Confirm from "./pages/Confirm.tsx";
 import { AuthProvider } from "./contexts/AuthContext";
 import { AdminGate } from "./components/admin/AdminGate";
+import { AnalyticsTracker } from "./hooks/useAnalytics";
 
 const queryClient = new QueryClient();
 
 function AuthLayout() {
   return (
     <AuthProvider>
+      <AnalyticsTracker />
       <Outlet />
     </AuthProvider>
   );
