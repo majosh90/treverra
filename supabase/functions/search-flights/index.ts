@@ -467,7 +467,7 @@ type EnrichedResult = {
   stops: number;
   distance_km: number;
   deeplink: string;
-  source: "travelpayouts" | "serpapi";
+  source: "travelpayouts" | "serpapi" | "kiwi";
   leg1_price: number | null;
   total_price: number | null;
   savings_vs_direct: number | null;
