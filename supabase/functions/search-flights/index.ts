@@ -55,7 +55,7 @@ interface NormalizedResult {
   stops: number | null;
   duration_minutes: number | null;
   distance_km: number;
-  source: "travelpayouts" | "serpapi";
+  source: "travelpayouts" | "serpapi" | "kiwi";
 }
 
 interface TravelpayoutsResult {
