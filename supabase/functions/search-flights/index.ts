@@ -662,7 +662,7 @@ Deno.serve(async (req) => {
       .lte("window_start", date_start)
       .gte("window_end", date_end)
       .gte("updated_at", overlapCutoff)
-      .contains("results", [{ source: "kiwi" }])
+      .contains("results", JSON.stringify([{ source: "kiwi" }]))
       .order("updated_at", { ascending: false })
       .limit(1);
 
