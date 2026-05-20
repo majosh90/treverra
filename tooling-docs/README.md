@@ -30,6 +30,13 @@ Every `{table}_handoff.md` follows the same eight sections, in this order:
 7. **Consumer notes** — code paths that read/write (file paths) and external systems (Cowork skills, third-party APIs)
 8. **Changelog** — dated entries, newest first, one line per material change
 
+## Folder layout
+
+`/tooling-docs/` holds two kinds of artifacts:
+
+- **Per-table reference docs at the root level** (e.g. `airports_handoff.md`) — evergreen reference material describing the current shape of a Supabase table. Kept in sync via the schema-doc regeneration rule above.
+- **Project-coordination handoff docs under `coordination-handoffs/`** — versioned contracts between tools (Lovable, Cowork, others), captured at points in time. See `coordination-handoffs/README.md` for the sub-folder convention (versioning, lifecycle, why it exists).
+
 ## Current docs
 
 - `airports_handoff.md` — airport reference table (433 rows)
