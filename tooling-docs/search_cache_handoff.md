@@ -114,6 +114,7 @@ The partial index intentionally excludes `flex`/`any` rows so overlap queries on
 - Computes `cache_key` from the request, does an exact-match `SELECT ... WHERE cache_key = $1`. Fresh hit (≤ 5d) → returns cached `results`, enriched with airport metadata.
 - On exact-match miss for `range_*` queries (and not `force_refresh`), runs an overlap-aware lookup against `search_cache_overlap_idx`:
   `destination_iata`, `region_filter`, `trip_type` equal; `window_start ≤ user.date_start`; `window_end ≥ user.date_end`; `updated_at ≥ now() − TTL`; `results @> '[{"source":"kiwi"}]'`. Orders by `updated_at desc limit 1`. On hit, filters cached `results` to the user's window, logs `Overlap HIT`, and returns them. **No write-back to the exact-match key** — writing the filtered subset under the narrower key would pollute the cache.
+- **supabase-js `.contains()` gotcha (verified during Step 5):** the JSONB containment argument must be passed as a JSON **string**, not a JS array/object literal. `.contains("results", [{ source: "kiwi" }])` raises Postgres `22P02 invalid input syntax for type json`. The working form is `.contains("results", JSON.stringify([{ source: "kiwi" }]))`. Preserve the `JSON.stringify` wrapper on any future edits to this query.
 - On miss (exact and overlap), fetches upstream (Travelpayouts primary, SerpApi secondary for NA-origin), normalizes to `NormalizedResult`, and upserts a row keyed on `cache_key`. `window_start`/`window_end` are populated for `range_*` keys, NULL for `flex`/`any`.
 - The Edge Function never calls Kiwi directly — Treverra doesn't qualify for the Tequila API.
 - Overlap-lookup errors are caught and treated as non-fatal: the code falls through to the upstream-fetch path.
@@ -137,4 +138,11 @@ The partial index intentionally excludes `flex`/`any` rows so overlap queries on
 
 ## 8. Changelog
 
-- **2026-05-20** — Added `window_start` / `window_end` (date, nullable) and partial index `search_cache_overlap_idx`; backfilled both columns for existing `range_*` rows. Bumped cache TTL from 1d to 5d. Extended `NormalizedResult.source` union to include `"kiwi"` (alongside `"travelpayouts"`, `"serpapi"`). Wired overlap-aware cache lookup into the Edge Function: exact-match-first, then a Kiwi-restricted overlap query on miss, with non-fatal error handling and a single `Overlap HIT` log line. No write-back on overlap hits. First handoff doc created under the `/tooling-docs/` convention.
+- **2026-05-20** — Kiwi-integration build, Items 1–5 of the kiwi_integration_handoff_v1 plan:
+  - Item 1: added `window_start` / `window_end` (date, nullable) and partial index `search_cache_overlap_idx`; backfilled both columns for existing `range_*` rows.
+  - Item 2: bumped cache TTL from 1d to 5d.
+  - Item 3: regenerated `src/integrations/supabase/types.ts` to pick up the new columns.
+  - Item 4: extended `NormalizedResult.source` and `EnrichedResult.source` unions in the Edge Function to include `"kiwi"` (alongside `"travelpayouts"`, `"serpapi"`).
+  - Item 5: wired overlap-aware cache lookup into the Edge Function — exact-match-first, then a Kiwi-restricted overlap query on miss (using `.contains("results", JSON.stringify([{ source: "kiwi" }]))`), with non-fatal error handling and a single `Overlap HIT` log line. No write-back on overlap hits. Verified end-to-end via Scenarios A (overlap hit), B (no overlap), C (regression, no Kiwi rows).
+  - Item 6 (this doc): first handoff doc for `search_cache` created under the `/tooling-docs/` convention.
+  - **Deferred from this build:** front-end source-blind UI polish and any Cowork-side backfill of Kiwi rows beyond the single LIS verification row are explicitly out of scope here and will be tracked separately.
