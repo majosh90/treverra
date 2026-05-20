@@ -138,4 +138,11 @@ The partial index intentionally excludes `flex`/`any` rows so overlap queries on
 
 ## 8. Changelog
 
-- **2026-05-20** — Added `window_start` / `window_end` (date, nullable) and partial index `search_cache_overlap_idx`; backfilled both columns for existing `range_*` rows. Bumped cache TTL from 1d to 5d. Extended `NormalizedResult.source` union to include `"kiwi"` (alongside `"travelpayouts"`, `"serpapi"`). Wired overlap-aware cache lookup into the Edge Function: exact-match-first, then a Kiwi-restricted overlap query on miss, with non-fatal error handling and a single `Overlap HIT` log line. No write-back on overlap hits. First handoff doc created under the `/tooling-docs/` convention.
+- **2026-05-20** — Kiwi-integration build, Items 1–5 of the kiwi_integration_handoff_v1 plan:
+  - Item 1: added `window_start` / `window_end` (date, nullable) and partial index `search_cache_overlap_idx`; backfilled both columns for existing `range_*` rows.
+  - Item 2: bumped cache TTL from 1d to 5d.
+  - Item 3: regenerated `src/integrations/supabase/types.ts` to pick up the new columns.
+  - Item 4: extended `NormalizedResult.source` and `EnrichedResult.source` unions in the Edge Function to include `"kiwi"` (alongside `"travelpayouts"`, `"serpapi"`).
+  - Item 5: wired overlap-aware cache lookup into the Edge Function — exact-match-first, then a Kiwi-restricted overlap query on miss (using `.contains("results", JSON.stringify([{ source: "kiwi" }]))`), with non-fatal error handling and a single `Overlap HIT` log line. No write-back on overlap hits. Verified end-to-end via Scenarios A (overlap hit), B (no overlap), C (regression, no Kiwi rows).
+  - Item 6 (this doc): first handoff doc for `search_cache` created under the `/tooling-docs/` convention.
+  - **Deferred from this build:** front-end source-blind UI polish and any Cowork-side backfill of Kiwi rows beyond the single LIS verification row are explicitly out of scope here and will be tracked separately.
