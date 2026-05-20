@@ -154,6 +154,8 @@ export type Database = {
           results: Json
           trip_type: string
           updated_at: string
+          window_end: string | null
+          window_start: string | null
         }
         Insert: {
           cache_key: string
@@ -165,6 +167,8 @@ export type Database = {
           results: Json
           trip_type: string
           updated_at?: string
+          window_end?: string | null
+          window_start?: string | null
         }
         Update: {
           cache_key?: string
@@ -176,6 +180,8 @@ export type Database = {
           results?: Json
           trip_type?: string
           updated_at?: string
+          window_end?: string | null
+          window_start?: string | null
         }
         Relationships: []
       }
