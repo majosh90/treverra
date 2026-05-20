@@ -20,9 +20,9 @@ Per-destination, per-region, per-trip-type cache of normalized flight result set
 | created_at | timestamptz | NO | `now()` |
 | updated_at | timestamptz | NO | `now()` |
 
-`cache_key` shape: `{destination_iata}|{region_filter or "any"}|{date_window_bucket}|{trip_type}`. `date_window_bucket` is one of `flex`, `any`, or `range_{YYYY-MM-DD}_{YYYY-MM-DD}`. `window_start`/`window_end` are populated only on `range_*` keys (NULL on `flex`/`any`), and are the substrate for overlap-aware lookup.
+`cache_key` shape: `{destination_iata}|{region_filter or "all"}|{date_window_bucket}|{trip_type}`, computed by `computeCacheKey` in the Edge Function. `date_window_bucket` is one of `range_{YYYY-MM-DD}_{YYYY-MM-DD}` (explicit window), `flex_{YYYY-MM-DD}_30d` (open-ended from a start date), or the literal `any` (no dates supplied). `window_start`/`window_end` are populated only on `range_*` keys (NULL on `flex_*`/`any`), and are the substrate for overlap-aware lookup.
 
-`trip_type` ∈ `one_way` | `round_trip`. `region_filter` ∈ `north_america` | `europe` | … | NULL (NULL stored as the literal string `any` inside `cache_key`).
+`trip_type` ∈ `one_way` | `round_trip`. `region_filter` ∈ `north_america` | `europe` | … | NULL (NULL stored as the literal string `all` inside `cache_key`).
 
 `results` is a JSONB array of `NormalizedResult` objects. The TypeScript shape in `supabase/functions/search-flights/index.ts`:
 
@@ -59,7 +59,7 @@ There is no public read path. The Edge Function is the only product surface that
 |-------|------------|
 | `search_cache_pkey` | `UNIQUE btree (id)` — primary key |
 | `search_cache_cache_key_key` | `UNIQUE btree (cache_key)` — unique constraint, drives exact-match lookup and upserts |
-| `idx_search_cache_cache_key` | `btree (cache_key)` — redundant with the unique index; retained from earlier migration |
+| `idx_search_cache_cache_key` | `btree (cache_key)` — redundant with the unique index; retained from earlier migration; safe to drop in a future cleanup pass |
 | `idx_search_cache_updated_at` | `btree (updated_at)` — TTL scans and cache-hygiene queries |
 | `search_cache_overlap_idx` | `btree (destination_iata, region_filter, trip_type, window_start, window_end) WHERE window_start IS NOT NULL AND window_end IS NOT NULL` — partial index backing the overlap-aware lookup |
 
@@ -138,11 +138,11 @@ The partial index intentionally excludes `flex`/`any` rows so overlap queries on
 
 ## 8. Changelog
 
-- **2026-05-20** — Kiwi-integration build, Items 1–5 of the kiwi_integration_handoff_v1 plan:
-  - Item 1: added `window_start` / `window_end` (date, nullable) and partial index `search_cache_overlap_idx`; backfilled both columns for existing `range_*` rows.
-  - Item 2: bumped cache TTL from 1d to 5d.
-  - Item 3: regenerated `src/integrations/supabase/types.ts` to pick up the new columns.
-  - Item 4: extended `NormalizedResult.source` and `EnrichedResult.source` unions in the Edge Function to include `"kiwi"` (alongside `"travelpayouts"`, `"serpapi"`).
-  - Item 5: wired overlap-aware cache lookup into the Edge Function — exact-match-first, then a Kiwi-restricted overlap query on miss (using `.contains("results", JSON.stringify([{ source: "kiwi" }]))`), with non-fatal error handling and a single `Overlap HIT` log line. No write-back on overlap hits. Verified end-to-end via Scenarios A (overlap hit), B (no overlap), C (regression, no Kiwi rows).
-  - Item 6 (this doc): first handoff doc for `search_cache` created under the `/tooling-docs/` convention.
-  - **Deferred from this build:** front-end source-blind UI polish and any Cowork-side backfill of Kiwi rows beyond the single LIS verification row are explicitly out of scope here and will be tracked separately.
+- **2026-05-20** — Kiwi-integration build, Items 1–6 of `kiwi_integration_handoff_v1`:
+  - **Item 1** — Migration: added `window_start` / `window_end` (date, nullable) and partial index `search_cache_overlap_idx` on `(destination_iata, region_filter, trip_type, window_start, window_end) WHERE both NOT NULL`; backfilled both columns for existing `range_*` rows.
+  - **Item 2** — Edge Function upsert now populates `window_start` / `window_end` on `range_*` keys (NULL on `flex_*` / `any`).
+  - **Item 3** — Bumped cache TTL from 4d to 5d.
+  - **Item 4** — Extended the `source` union to include `"kiwi"` on both `NormalizedResult` (line 58) and `EnrichedResult` (line 470) in the Edge Function.
+  - **Item 5** — Wired overlap-aware cache lookup into the Edge Function: exact-match-first, then a Kiwi-restricted overlap query on miss using `.contains("results", JSON.stringify([{ source: "kiwi" }]))`, ordered by `updated_at desc limit 1`, with non-fatal error handling and a single `Overlap HIT` log line. No write-back to the exact-match key. Verified end-to-end via Scenarios A (overlap hit), B (no overlap), C (regression, no Kiwi rows).
+  - **Item 6** — First handoff doc for `search_cache` created under the `/tooling-docs/` convention (this file).
+  - **Deferred to v1.5:** Item 6 of the original `kiwi_integration_handoff_v1` doc — Kiwi-aware direct-flight comparison — is explicitly out of scope for this build.
