@@ -34,7 +34,7 @@ const SERPAPI_TIMEOUT_MS = 8000;
 const LEG1_TOP_N = 10;
 const LEG1_CONCURRENCY = 5;
 const LEG1_TIMEOUT_MS = 6000;
-const CACHE_TTL_DAYS = 4;
+const CACHE_TTL_DAYS = 5;
 
 interface RequestBody {
   destination: string;
