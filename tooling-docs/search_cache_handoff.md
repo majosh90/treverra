@@ -20,9 +20,9 @@ Per-destination, per-region, per-trip-type cache of normalized flight result set
 | created_at | timestamptz | NO | `now()` |
 | updated_at | timestamptz | NO | `now()` |
 
-`cache_key` shape: `{destination_iata}|{region_filter or "any"}|{date_window_bucket}|{trip_type}`. `date_window_bucket` is one of `flex`, `any`, or `range_{YYYY-MM-DD}_{YYYY-MM-DD}`. `window_start`/`window_end` are populated only on `range_*` keys (NULL on `flex`/`any`), and are the substrate for overlap-aware lookup.
+`cache_key` shape: `{destination_iata}|{region_filter or "all"}|{date_window_bucket}|{trip_type}`, computed by `computeCacheKey` in the Edge Function. `date_window_bucket` is one of `range_{YYYY-MM-DD}_{YYYY-MM-DD}` (explicit window), `flex_{YYYY-MM-DD}_30d` (open-ended from a start date), or the literal `any` (no dates supplied). `window_start`/`window_end` are populated only on `range_*` keys (NULL on `flex_*`/`any`), and are the substrate for overlap-aware lookup.
 
-`trip_type` ∈ `one_way` | `round_trip`. `region_filter` ∈ `north_america` | `europe` | … | NULL (NULL stored as the literal string `any` inside `cache_key`).
+`trip_type` ∈ `one_way` | `round_trip`. `region_filter` ∈ `north_america` | `europe` | … | NULL (NULL stored as the literal string `all` inside `cache_key`).
 
 `results` is a JSONB array of `NormalizedResult` objects. The TypeScript shape in `supabase/functions/search-flights/index.ts`:
 
