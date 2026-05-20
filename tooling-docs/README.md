@@ -40,5 +40,6 @@ Every `{table}_handoff.md` follows the same eight sections, in this order:
 ## Current docs
 
 - `airports_handoff.md` — airport reference table (433 rows)
+- `search_cache_handoff.md` — search result cache, 11 columns, written by Edge Function (Travelpayouts + SerpApi) and Cowork (Kiwi enrichment), service-role only
 
-To be created as their respective work touches them: `search_cache`, `posts`, `post_destinations`, `subscribers`, `admin_emails`.
+To be created as their respective work touches them: `posts`, `post_destinations`, `subscribers`, `admin_emails`.
