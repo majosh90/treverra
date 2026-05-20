@@ -648,6 +648,47 @@ Deno.serve(async (req) => {
     console.log(`Cache BYPASS (force_refresh): ${cacheKey}`);
   }
 
+  // ----- Overlap fallback for Kiwi-sourced rows (range queries only) -----
+  if (!cachedBase && !forceRefresh && date_start && date_end) {
+    const overlapCutoff = new Date(
+      Date.now() - CACHE_TTL_DAYS * 24 * 60 * 60 * 1000
+    ).toISOString();
+
+    let overlapQuery = supabase
+      .from("search_cache")
+      .select("results, updated_at, window_start, window_end")
+      .eq("destination_iata", destination)
+      .eq("trip_type", trip_type)
+      .lte("window_start", date_start)
+      .gte("window_end", date_end)
+      .gte("updated_at", overlapCutoff)
+      .contains("results", [{ source: "kiwi" }])
+      .order("updated_at", { ascending: false })
+      .limit(1);
+
+    overlapQuery = origin_region
+      ? overlapQuery.eq("region_filter", origin_region)
+      : overlapQuery.is("region_filter", null);
+
+    const { data: overlapRows, error: overlapErr } = await overlapQuery;
+    if (overlapErr) {
+      console.error("Overlap lookup error (non-fatal):", overlapErr);
+    } else if (overlapRows && overlapRows.length > 0) {
+      const overlapResults = overlapRows[0].results as NormalizedResult[];
+      const windowed = overlapResults.filter(
+        (r) => r.depart_date >= date_start && r.depart_date <= date_end
+      );
+      if (windowed.length > 0) {
+        cachedBase = windowed;
+        console.log(
+          `Overlap HIT: ${cacheKey} (matched cached window ${overlapRows[0].window_start}..${overlapRows[0].window_end})`
+        );
+      }
+    }
+  }
+
+
+
   // ----- Fetch base results (cache miss path) -----
   let baseResults: NormalizedResult[];
   if (cachedBase) {
