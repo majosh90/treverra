@@ -59,7 +59,7 @@ There is no public read path. The Edge Function is the only product surface that
 |-------|------------|
 | `search_cache_pkey` | `UNIQUE btree (id)` — primary key |
 | `search_cache_cache_key_key` | `UNIQUE btree (cache_key)` — unique constraint, drives exact-match lookup and upserts |
-| `idx_search_cache_cache_key` | `btree (cache_key)` — redundant with the unique index; retained from earlier migration |
+| `idx_search_cache_cache_key` | `btree (cache_key)` — redundant with the unique index; retained from earlier migration; safe to drop in a future cleanup pass |
 | `idx_search_cache_updated_at` | `btree (updated_at)` — TTL scans and cache-hygiene queries |
 | `search_cache_overlap_idx` | `btree (destination_iata, region_filter, trip_type, window_start, window_end) WHERE window_start IS NOT NULL AND window_end IS NOT NULL` — partial index backing the overlap-aware lookup |
 
