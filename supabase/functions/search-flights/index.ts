@@ -686,6 +686,8 @@ Deno.serve(async (req) => {
           destination_iata: destination,
           region_filter: origin_region ?? null,
           date_window_bucket: cacheKey.split("|")[2],
+          window_start: date_start && date_end ? date_start : null,
+          window_end: date_start && date_end ? date_end : null,
           trip_type,
           results: baseResults,
         },
