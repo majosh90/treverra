@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Per-destination, per-region, per-trip-type cache of normalized flight result sets backing the search product. Reads are exact-match-first by `cache_key`, with an overlap-aware fallback for Kiwi-sourced rows whose cached date window contains the user's requested window (TTL fresh). Written by the `search-flights` Edge Function (Travelpayouts + SerpApi results) and by the Cowork-side Kiwi enrichment skill (Kiwi rows via Supabase MCP). RLS-enabled with no policies — service-role only on both reads and writes. TTL = 5 days; staler rows are treated as a miss and refreshed on the next request.
+Per-destination, per-region, per-trip-type cache of normalized flight result sets backing the search product. Reads are exact-match-first by `cache_key`, with an overlap-aware fallback for Kiwi-sourced rows whose cached date window contains the user's requested window (TTL fresh). Written by the `search-flights` Edge Function (Travelpayouts + SerpApi results) and by the Cowork-side Kiwi enrichment skill (Kiwi rows via Supabase MCP). RLS-enabled with no policies — service-role only on both reads and writes. TTL = 21 days; staler rows are treated as a miss and refreshed on the next request.
 
 ## 2. Columns
 
@@ -111,7 +111,7 @@ The partial index intentionally excludes `flex`/`any` rows so overlap queries on
 
 **Edge Function (`supabase/functions/search-flights/index.ts`) — read + write:**
 
-- Computes `cache_key` from the request, does an exact-match `SELECT ... WHERE cache_key = $1`. Fresh hit (≤ 5d) → returns cached `results`, enriched with airport metadata.
+- Computes `cache_key` from the request, does an exact-match `SELECT ... WHERE cache_key = $1`. Fresh hit (≤ 21d) → returns cached `results`, enriched with airport metadata.
 - On exact-match miss for `range_*` queries (and not `force_refresh`), runs an overlap-aware lookup against `search_cache_overlap_idx`:
   `destination_iata`, `region_filter`, `trip_type` equal; `window_start ≤ user.date_start`; `window_end ≥ user.date_end`; `updated_at ≥ now() − TTL`; `results @> '[{"source":"kiwi"}]'`. Orders by `updated_at desc limit 1`. On hit, filters cached `results` to the user's window, logs `Overlap HIT`, and returns them. **No write-back to the exact-match key** — writing the filtered subset under the narrower key would pollute the cache.
 - **supabase-js `.contains()` gotcha (verified during Step 5):** the JSONB containment argument must be passed as a JSON **string**, not a JS array/object literal. `.contains("results", [{ source: "kiwi" }])` raises Postgres `22P02 invalid input syntax for type json`. The working form is `.contains("results", JSON.stringify([{ source: "kiwi" }]))`. Preserve the `JSON.stringify` wrapper on any future edits to this query.
@@ -131,13 +131,14 @@ The partial index intentionally excludes `flex`/`any` rows so overlap queries on
 **Overlap-lookup inline contract:**
 
 - Cached window must fully contain the user's window (`window_start ≤ user.date_start AND window_end ≥ user.date_end`).
-- Cached row must be TTL-fresh (`updated_at ≥ now() − 5d`).
+- Cached row must be TTL-fresh (`updated_at ≥ now() − 21d`).
 - Cached row must contain at least one result with `source = "kiwi"`.
 - On hit, results are filtered to the user's window before being returned.
 - The exact-match `cache_key` is **never** written back from an overlap hit.
 
 ## 8. Changelog
 
+- **2026-05-21** — Extended cache TTL from 5d to 21d. Operational change: Cowork enrichment cadence is sporadic, so a single-digit-day TTL caused rows to expire before useful cache coverage accumulated. 21d staleness is acceptable for Treverra's date-flexible discovery use case where most searches look 30+ days out and prices are stable at that horizon. No schema or behavioral change beyond the constant.
 - **2026-05-20** — Kiwi-integration build, Items 1–6 of `kiwi_integration_handoff_v1`:
   - **Item 1** — Migration: added `window_start` / `window_end` (date, nullable) and partial index `search_cache_overlap_idx` on `(destination_iata, region_filter, trip_type, window_start, window_end) WHERE both NOT NULL`; backfilled both columns for existing `range_*` rows.
   - **Item 2** — Edge Function upsert now populates `window_start` / `window_end` on `range_*` keys (NULL on `flex_*` / `any`).
