@@ -138,6 +138,7 @@ The partial index intentionally excludes `flex`/`any` rows so overlap queries on
 
 ## 8. Changelog
 
+- **2026-05-21** — Extended cache TTL from 5d to 21d. Operational change: Cowork enrichment cadence is sporadic, so a single-digit-day TTL caused rows to expire before useful cache coverage accumulated. 21d staleness is acceptable for Treverra's date-flexible discovery use case where most searches look 30+ days out and prices are stable at that horizon. No schema or behavioral change beyond the constant.
 - **2026-05-20** — Kiwi-integration build, Items 1–6 of `kiwi_integration_handoff_v1`:
   - **Item 1** — Migration: added `window_start` / `window_end` (date, nullable) and partial index `search_cache_overlap_idx` on `(destination_iata, region_filter, trip_type, window_start, window_end) WHERE both NOT NULL`; backfilled both columns for existing `range_*` rows.
   - **Item 2** — Edge Function upsert now populates `window_start` / `window_end` on `range_*` keys (NULL on `flex_*` / `any`).
