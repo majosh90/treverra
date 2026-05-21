@@ -1,58 +1,42 @@
-# Step 6 corrections — `search_cache_handoff.md` + verification findings
+# Bump cache TTL 5d → 21d
 
-Apply targeted fixes to `tooling-docs/search_cache_handoff.md` before commit. `tooling-docs/README.md` is unchanged. No source code changes.
+Operational change: extend `search_cache` TTL so sporadic Cowork Kiwi enrichment can accumulate coverage. No schema or behavioral change beyond the constant.
 
-## Verification finding (Item 4)
+## Edits
 
-Read `computeCacheKey` in `supabase/functions/search-flights/index.ts` (line 165). Actual behavior:
+### 1. `supabase/functions/search-flights/index.ts` (line 37)
 
-- `regionPart = region ?? "all"` — NULL region is stored as the literal `"all"`, **not** `"any"`.
-- `datePart` is one of: `range_{start}_{end}`, `flex_{periodStart}_30d`, or the literal `"any"` (when both dates are absent).
+```diff
+-const CACHE_TTL_DAYS = 5;
++const CACHE_TTL_DAYS = 21;
+```
 
-The current doc is wrong on both counts — it says NULL → `"any"` and lists the flex bucket as just `"flex"`.
+Single-line change. Overlap-lookup cutoff (lines 632, 654) reuses the constant — inherits new TTL automatically. No other edits.
 
-## Changes to `tooling-docs/search_cache_handoff.md`
+### 2. `tooling-docs/search_cache_handoff.md`
 
-### 1. Section 2 — cache_key wording (Item 4 correction)
+Four in-place TTL references (line numbers from current file):
 
-Replace the two sentences describing `cache_key` shape and `region_filter` encoding with:
+- **L5 (Section 1, Purpose):** `TTL = 5 days` → `TTL = 21 days`
+- **L114 (Section 7, Edge Function bullet):** `Fresh hit (≤ 5d)` → `Fresh hit (≤ 21d)`
+- **L134 (Section 7, overlap contract):** `updated_at ≥ now() − 5d` → `updated_at ≥ now() − 21d`
+- **L144 (Section 8, existing 2026-05-20 Item 3):** untouched — that's the historical 4d→5d bump and stays as-is per requirement 7.
 
-> `cache_key` shape: `{destination_iata}|{region_filter or "all"}|{date_window_bucket}|{trip_type}`, computed by `computeCacheKey` in the Edge Function. `date_window_bucket` is one of `range_{YYYY-MM-DD}_{YYYY-MM-DD}` (explicit window), `flex_{YYYY-MM-DD}_30d` (open-ended from a start date), or the literal `any` (no dates supplied). `window_start`/`window_end` are populated only on `range_*` keys (NULL on `flex_*`/`any`), and are the substrate for overlap-aware lookup.
->
-> `trip_type` ∈ `one_way` | `round_trip`. `region_filter` ∈ `north_america` | `europe` | … | NULL (NULL stored as the literal string `all` inside `cache_key`).
+Also verified: no other `5d` / `5 days` / `TTL = 5` strings in the doc.
 
-### 2. Section 4 — optional polish (Item 5)
+### 3. New changelog entry (prepend above 2026-05-20 in Section 8)
 
-Update the `idx_search_cache_cache_key` row's note from:
+```
+- **2026-05-21** — Extended cache TTL from 5d to 21d. Operational change: Cowork enrichment cadence is sporadic, so a single-digit-day TTL caused rows to expire before useful cache coverage accumulated. 21d staleness is acceptable for Treverra's date-flexible discovery use case where most searches look 30+ days out and prices are stable at that horizon. No schema or behavioral change beyond the constant.
+```
 
-> retained from earlier migration
+## Not touched
 
-to:
+- `tooling-docs/README.md`
+- `tooling-docs/coordination-handoffs/kiwi_integration_handoff_v1.md`
+- Knowledge Base (user updates KB v7 manually)
+- Any schema / migration / UI / logging
 
-> retained from earlier migration; safe to drop in a future cleanup pass
+## Deploy
 
-### 3. Section 8 — changelog (Items 1, 2, 3)
-
-Replace the entire 2026-05-20 entry with a corrected sub-list that maps 1:1 to the original kiwi_integration_handoff_v1 items:
-
-> - **2026-05-20** — Kiwi-integration build, Items 1–6 of `kiwi_integration_handoff_v1`:
->   - **Item 1** — Migration: added `window_start` / `window_end` (date, nullable) and partial index `search_cache_overlap_idx` on `(destination_iata, region_filter, trip_type, window_start, window_end) WHERE both NOT NULL`; backfilled both columns for existing `range_*` rows.
->   - **Item 2** — Edge Function upsert now populates `window_start` / `window_end` on `range_*` keys (NULL on `flex_*` / `any`).
->   - **Item 3** — Bumped cache TTL from 4d to 5d.
->   - **Item 4** — Extended the `source` union to include `"kiwi"` on both `NormalizedResult` (line 58) and `EnrichedResult` (line 470) in the Edge Function.
->   - **Item 5** — Wired overlap-aware cache lookup into the Edge Function: exact-match-first, then a Kiwi-restricted overlap query on miss using `.contains("results", JSON.stringify([{ source: "kiwi" }]))`, ordered by `updated_at desc limit 1`, with non-fatal error handling and a single `Overlap HIT` log line. No write-back to the exact-match key. Verified end-to-end via Scenarios A (overlap hit), B (no overlap), C (regression, no Kiwi rows).
->   - **Item 6** — First handoff doc for `search_cache` created under the `/tooling-docs/` convention (this file).
->   - **Deferred to v1.5:** Item 6 of the original `kiwi_integration_handoff_v1` doc — Kiwi-aware direct-flight comparison — is explicitly out of scope for this build.
-
-Note: the original handoff doc had its own "Item 6" (Kiwi-aware direct-flight comparison). To avoid collision with our build-sequence "Item 6 = this doc", the changelog calls out the deferred item by its original-doc name in the deferral line.
-
-## Files touched
-
-- `tooling-docs/search_cache_handoff.md` — three edits above.
-- `tooling-docs/README.md` — no change.
-
-## Out of scope
-
-- Any code change to `supabase/functions/search-flights/index.ts`.
-- Any database migration.
-- Any change to other handoff docs.
+After approval: apply edits, then deploy `search-flights` to treverra-dev. Show diff inline before deploy.
