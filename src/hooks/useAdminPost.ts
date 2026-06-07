@@ -20,6 +20,7 @@ export function useAdminPost(id: string | undefined) {
         .from("posts")
         .select("*, post_destinations(iata_code, airports(city, country))")
         .eq("id", id!)
+        .order("created_at", { foreignTable: "post_destinations", ascending: true })
         .maybeSingle();
 
       if (error) throw error;
