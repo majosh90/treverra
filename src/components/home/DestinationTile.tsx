@@ -1,9 +1,9 @@
 import { Link } from "react-router-dom";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { ImageOff } from "lucide-react";
-import type { DestinationCard } from "@/hooks/useDestinationCards";
+import type { PricedDestinationCard } from "@/lib/posts/priceCards";
 
-export function DestinationTile({ card }: { card: DestinationCard }) {
+export function DestinationTile({ card }: { card: PricedDestinationCard }) {
   const place = card.city ?? card.iata;
 
   return (
@@ -39,6 +39,14 @@ export function DestinationTile({ card }: { card: DestinationCard }) {
               </span>
             )}
           </p>
+          {card.fromPrice !== null && (
+            <p className="text-sm">
+              <span className="font-medium text-primary">from ${card.fromPrice}</span>{" "}
+              <span className="text-xs text-muted-foreground">
+                one-way from North America
+              </span>
+            </p>
+          )}
           <p className="line-clamp-2 text-sm text-muted-foreground group-hover:text-foreground">
             {card.title}
           </p>
