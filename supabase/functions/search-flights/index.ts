@@ -21,6 +21,17 @@ const VALID_REGIONS = [
 
 type Region = (typeof VALID_REGIONS)[number];
 
+// Unified origin filter (Build 3.1 Stage 3). Filter-only tiers now: region, country.
+// city/airport (comparison-firing) are reserved for Phase 2 (3.3) — adding them there
+// is a value-only change, no new EF contract. Legacy `origin_region` is still accepted
+// and normalized to { tier: "region", value }.
+const VALID_FILTER_TIERS = ["region", "country"] as const;
+type FilterTier = (typeof VALID_FILTER_TIERS)[number];
+interface OriginFilter {
+  tier: FilterTier;
+  value: string;
+}
+
 const VALID_TRIP_TYPES = ["one_way", "round_trip"] as const;
 type TripType = (typeof VALID_TRIP_TYPES)[number];
 
@@ -42,6 +53,7 @@ interface RequestBody {
   date_start?: string;
   date_end?: string;
   origin_region?: Region;
+  origin_filter?: OriginFilter;
   home_airport?: string;
 }
 
@@ -162,14 +174,32 @@ function buildBeginningOfPeriod(dateStart: string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
 }
 
+// Maps an origin filter to its cache-key / region_filter token.
+// region tier -> the bare region value (PRESERVES existing cache keys, e.g. "north_america");
+// country tier -> "country_<value>" (distinct keyspace, no collision with region keys).
+function originFilterToken(filter: OriginFilter | undefined): string | undefined {
+  if (!filter) return undefined;
+  return filter.tier === "region" ? filter.value : `${filter.tier}_${filter.value}`;
+}
+
+// Legacy `origin_region` normalizes to a region-tier filter; explicit origin_filter wins.
+function normalizeOriginFilter(
+  originFilter: OriginFilter | undefined,
+  originRegion: string | undefined
+): OriginFilter | undefined {
+  if (originFilter) return originFilter;
+  if (originRegion) return { tier: "region", value: originRegion };
+  return undefined;
+}
+
 function computeCacheKey(
   destination: string,
-  region: Region | undefined,
+  filterToken: string | undefined,
   tripType: TripType,
   dateStart: string | undefined,
   dateEnd: string | undefined
 ): string {
-  const regionPart = region ?? "all";
+  const regionPart = filterToken ?? "all";
   let datePart: string;
   if (dateStart && dateEnd) {
     datePart = `range_${dateStart}_${dateEnd}`;
@@ -545,8 +575,13 @@ Deno.serve(async (req) => {
     date_start,
     date_end,
     origin_region,
+    origin_filter,
     home_airport,
   } = body;
+
+  // Unified origin filter (region | country). Legacy origin_region folds in.
+  const originFilter = normalizeOriginFilter(origin_filter, origin_region);
+  const filterToken = originFilterToken(originFilter);
 
   // Validation
   if (!destination || !isValidIATA(destination)) {
@@ -578,14 +613,29 @@ Deno.serve(async (req) => {
       return errorResponse("Date range must not exceed 31 days", 400);
     }
   }
-  if (
-    origin_region !== undefined &&
-    !VALID_REGIONS.includes(origin_region as Region)
-  ) {
-    return errorResponse(
-      `origin_region must be one of: ${VALID_REGIONS.join(", ")}`,
-      400
-    );
+  if (originFilter !== undefined) {
+    if (!VALID_FILTER_TIERS.includes(originFilter.tier)) {
+      return errorResponse(
+        `origin filter tier must be one of: ${VALID_FILTER_TIERS.join(", ")}`,
+        400
+      );
+    }
+    if (
+      typeof originFilter.value !== "string" ||
+      originFilter.value.length === 0 ||
+      originFilter.value.length > 60
+    ) {
+      return errorResponse("origin filter value must be a non-empty string", 400);
+    }
+    if (
+      originFilter.tier === "region" &&
+      !VALID_REGIONS.includes(originFilter.value as Region)
+    ) {
+      return errorResponse(
+        `region filter value must be one of: ${VALID_REGIONS.join(", ")}`,
+        400
+      );
+    }
   }
   if (home_airport !== undefined) {
     if (!isValidIATA(home_airport)) {
@@ -612,16 +662,18 @@ Deno.serve(async (req) => {
   const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-  // Determine if SerpApi should fire (NA-only gate)
+  // Determine if SerpApi should fire (NA-only gate). Fires when no filter, or a
+  // region-tier filter of north_america. Country-tier filters use Travelpayouts only.
   const shouldUseSerpApi =
     !serpApiDisabled &&
     !!serpApiKey &&
-    (origin_region === undefined || origin_region === "north_america");
+    (!originFilter ||
+      (originFilter.tier === "region" && originFilter.value === "north_america"));
 
   // ----- Cache lookup -----
   const cacheKey = computeCacheKey(
     destination,
-    origin_region,
+    filterToken,
     trip_type as TripType,
     date_start,
     date_end
@@ -666,8 +718,8 @@ Deno.serve(async (req) => {
       .order("updated_at", { ascending: false })
       .limit(1);
 
-    overlapQuery = origin_region
-      ? overlapQuery.eq("region_filter", origin_region)
+    overlapQuery = filterToken
+      ? overlapQuery.eq("region_filter", filterToken)
       : overlapQuery.is("region_filter", null);
 
     const { data: overlapRows, error: overlapErr } = await overlapQuery;
@@ -725,7 +777,7 @@ Deno.serve(async (req) => {
         {
           cache_key: cacheKey,
           destination_iata: destination,
-          region_filter: origin_region ?? null,
+          region_filter: filterToken ?? null,
           date_window_bucket: cacheKey.split("|")[2],
           window_start: date_start && date_end ? date_start : null,
           window_end: date_start && date_end ? date_end : null,
@@ -759,13 +811,20 @@ Deno.serve(async (req) => {
   }
   const airportMap = new Map(airports.map((a) => [a.iata_code, a]));
 
-  // Region filter applied AFTER dedup (per plan)
+  // Origin filter applied AFTER dedup (per plan). region -> airport.region;
+  // country -> airport.country. Filter-only (no comparison math) for both tiers.
   let filteredBase = baseResults;
-  if (origin_region) {
-    const regionCodes = new Set(
-      airports.filter((a) => a.region === origin_region).map((a) => a.iata_code)
+  if (originFilter) {
+    const matchCodes = new Set(
+      airports
+        .filter((a) =>
+          originFilter.tier === "region"
+            ? a.region === originFilter.value
+            : a.country === originFilter.value
+        )
+        .map((a) => a.iata_code)
     );
-    filteredBase = baseResults.filter((r) => regionCodes.has(r.origin_iata));
+    filteredBase = baseResults.filter((r) => matchCodes.has(r.origin_iata));
   }
   // Also exclude home_airport from cached set (cache may predate home_airport input)
   if (home_airport) {
