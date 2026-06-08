@@ -220,6 +220,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      homepage_min_prices: {
+        Args: never
+        Returns: {
+          destination_iata: string
+          city: string | null
+          min_price: number
+        }[]
+      }
       is_admin: { Args: never; Returns: boolean }
     }
     Enums: {
