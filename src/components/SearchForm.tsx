@@ -26,7 +26,9 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -52,6 +54,16 @@ const REGIONS = [
 ] as const;
 
 const regionValues = REGIONS.map((r) => r.value);
+
+// NA sub-regions (Build 3.1). Shown in the selector but GATED (disabled) until the
+// enricher re-keys the cache to serve per-region fares (builds.md §Ops detail).
+// "North America — all" maps to the existing `north_america` continent filter (NA-whole),
+// which works today. These map to airports.region_code (na_east / na_west / na_central).
+const NA_SUBREGIONS = [
+  { value: "na_east", label: "Eastern North America" },
+  { value: "na_west", label: "Western North America" },
+  { value: "na_central", label: "Central North America" },
+] as const;
 
 const searchFormSchema = z
   .object({
@@ -265,7 +277,10 @@ export function SearchForm({ onSearch }: SearchFormProps) {
       params.date_end = format(data.rangeEnd, "yyyy-MM-dd");
     }
 
-    if (data.originRegion && regionValues.includes(data.originRegion as any)) {
+    if (
+      data.originRegion &&
+      (regionValues as readonly string[]).includes(data.originRegion)
+    ) {
       params.origin_region = data.originRegion;
     }
 
@@ -289,6 +304,54 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                   triggerClassName="bg-card"
                 />
               </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        {/* Origin region (promoted under Destination). NA sub-regions gated until coverage. */}
+        <FormField
+          control={form.control}
+          name="originRegion"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Origin region</FormLabel>
+              <Select
+                value={field.value ?? "all"}
+                onValueChange={(v) =>
+                  field.onChange(v === "all" ? undefined : v)
+                }
+              >
+                <FormControl>
+                  <SelectTrigger className="min-h-[44px] bg-card">
+                    <SelectValue placeholder="All origins" />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  <SelectItem value="all">All origins</SelectItem>
+                  <SelectGroup>
+                    <SelectLabel>North America</SelectLabel>
+                    <SelectItem value="north_america">
+                      North America — all
+                    </SelectItem>
+                    {NA_SUBREGIONS.map((r) => (
+                      <SelectItem key={r.value} value={r.value} disabled>
+                        {r.label} (soon)
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                  <SelectGroup>
+                    <SelectLabel>Other regions</SelectLabel>
+                    {REGIONS.filter((r) => r.value !== "north_america").map(
+                      (r) => (
+                        <SelectItem key={r.value} value={r.value}>
+                          {r.label}
+                        </SelectItem>
+                      )
+                    )}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
               <FormMessage />
             </FormItem>
           )}
@@ -557,38 +620,6 @@ export function SearchForm({ onSearch }: SearchFormProps) {
             />
           </div>
         )}
-
-        {/* Region filter */}
-        <FormField
-          control={form.control}
-          name="originRegion"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Origin region</FormLabel>
-              <Select
-                value={field.value ?? "all"}
-                onValueChange={(v) =>
-                  field.onChange(v === "all" ? undefined : v)
-                }
-              >
-                <FormControl>
-                  <SelectTrigger className="min-h-[44px] bg-card">
-                    <SelectValue placeholder="All regions" />
-                  </SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  <SelectItem value="all">All regions</SelectItem>
-                  {REGIONS.map((r) => (
-                    <SelectItem key={r.value} value={r.value}>
-                      {r.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
 
         {/* Submit */}
         <Button
