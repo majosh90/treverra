@@ -22,7 +22,9 @@ const VALID_FILTER_TIERS = ["region", "country", "city", "airport"] as const;
 type FilterTier = (typeof VALID_FILTER_TIERS)[number];
 
 const CACHE_TTL_DAYS = 21;
-const STAY_NIGHTS = 3;          // v1 fixed (PRD cap 14)
+const STAY_DEFAULT = 3;         // nights in the gateway (v1: clamp 2–7, default 3)
+const STAY_MIN = 2;
+const STAY_MAX = 7;
 const LEG2_FLEX_DAYS = 3;       // one-directional, never before arrival + stay
 const LEG2_LIVE_CAP = 12;       // max live leg-2 calls per search
 const LEG2_CONCURRENCY = 6;
@@ -37,6 +39,7 @@ interface RequestBody {
   trip_type?: "one_way" | "round_trip";
   date_start?: string;    // leg-1 departure window (YYYY-MM-DD)
   date_end?: string;
+  stay_nights?: number;     // nights in the gateway (clamped 2–7, default 3)
   live_gateways?: string[]; // follow-up call: price these gateways' leg-2 live
 }
 
@@ -133,6 +136,10 @@ function directCompare(total: number, baseline: number | null): { state: string;
   if (premium < PREMIUM_THRESHOLD_USD) return { state: "premium", amount: Math.round(premium) };
   return { state: "hide", amount: Math.round(premium) };
 }
+function clampStay(v: unknown): number {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(STAY_MAX, Math.max(STAY_MIN, n)) : STAY_DEFAULT;
+}
 
 // ============================================================ handler
 Deno.serve(async (req) => {
@@ -205,8 +212,9 @@ Deno.serve(async (req) => {
     !(originContinent && continentOf.get(r.gateway_iata) === originContinent));
 
   // leg-2 window per gateway = leg1_depart + STAY .. + STAY + FLEX (one-directional).
+  const stayNights = clampStay(body.stay_nights);
   const leg2Window = (leg1Depart: string) => {
-    const start = addDaysISO(leg1Depart, STAY_NIGHTS);
+    const start = addDaysISO(leg1Depart, stayNights);
     const end = start ? addDaysISO(start, LEG2_FLEX_DAYS) : null;
     return start && end ? { start, end } : null;
   };
