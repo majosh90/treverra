@@ -36,8 +36,10 @@ export type Database = {
           iata_code: string
           latitude: number
           longitude: number
+          metro_code: string | null
           name: string
           region: string
+          region_code: string | null
           timezone: string
         }
         Insert: {
@@ -46,8 +48,10 @@ export type Database = {
           iata_code: string
           latitude: number
           longitude: number
+          metro_code?: string | null
           name: string
           region: string
+          region_code?: string | null
           timezone: string
         }
         Update: {
@@ -56,8 +60,10 @@ export type Database = {
           iata_code?: string
           latitude?: number
           longitude?: number
+          metro_code?: string | null
           name?: string
           region?: string
+          region_code?: string | null
           timezone?: string
         }
         Relationships: []
@@ -223,12 +229,29 @@ export type Database = {
       homepage_min_prices: {
         Args: never
         Returns: {
+          city: string
           destination_iata: string
-          city: string | null
           min_price: number
         }[]
       }
       is_admin: { Args: never; Returns: boolean }
+      origin_gateway_fares: {
+        Args: {
+          p_date_end?: string
+          p_date_start?: string
+          p_tier: string
+          p_value: string
+        }
+        Returns: {
+          city: string
+          gateway_iata: string
+          leg1_depart: string
+          leg1_duration: number
+          leg1_price: number
+          leg1_stops: number
+          origin_iata: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
