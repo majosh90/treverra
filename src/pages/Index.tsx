@@ -2,6 +2,8 @@ import { useState, useCallback } from "react";
 import { Helmet } from "react-helmet-async";
 import { SearchForm, type SearchParams } from "@/components/SearchForm";
 import { SearchResults } from "@/components/SearchResults";
+import { GatewayResults } from "@/components/GatewayResults";
+import { isGatewaySearchEnabled } from "@/lib/featureFlags";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { FromTheTrove } from "@/components/home/FromTheTrove";
 import { HowItWorks } from "@/components/home/HowItWorks";
@@ -55,10 +57,14 @@ const Index = () => {
         <SearchForm onSearch={handleSearch} />
         {isSearching && (
           <div className="mt-10">
-            <SearchResults
-              searchParams={searchParams}
-              onClearRegion={handleClearRegion}
-            />
+            {isGatewaySearchEnabled() ? (
+              <GatewayResults searchParams={searchParams!} />
+            ) : (
+              <SearchResults
+                searchParams={searchParams}
+                onClearRegion={handleClearRegion}
+              />
+            )}
           </div>
         )}
       </div>
