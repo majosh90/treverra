@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
 import {
-  PlaneTakeoff, Plane, Moon, ExternalLink, ArrowLeft, Loader2, ChevronRight,
+  PlaneTakeoff, Plane, Moon, ExternalLink, ArrowLeft, Loader2, ChevronRight, Minus, Plus,
 } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -123,12 +123,28 @@ export function GatewayResults({ searchParams }: { searchParams: SearchParams })
       </Alert>
     );
   }
+  // Re-price one route's leg-2 for a chosen stay length (Step-2 control, live mode).
+  async function repriceRoute(gatewayIata: string, stayNights: number): Promise<GatewayRoute | null> {
+    const body = {
+      destination: searchParams.destination.iata_code,
+      origin_filter: originFilter,
+      ...(searchParams.date_start ? { date_start: searchParams.date_start } : {}),
+      ...(searchParams.date_end ? { date_end: searchParams.date_end } : {}),
+      live_gateways: [gatewayIata],
+      stay_nights: stayNights,
+    };
+    const { data, error } = await supabase.functions.invoke("search-gateways", { body });
+    if (error || !data) return null;
+    return ((data as GatewayResponse).routes ?? [])[0] ?? null;
+  }
+
   if (selected) {
     return (
       <GatewayItinerary
         route={selected}
         destCity={destCity}
         posts={postsByIata?.get(selected.gateway_iata)}
+        reprice={repriceRoute}
         onBack={() => setSelected(null)}
       />
     );
@@ -230,10 +246,42 @@ function GatewayRouteCard({
   );
 }
 
+const STAY_MIN = 2;
+const STAY_MAX = 7;
+
 function GatewayItinerary({
-  route, destCity, posts, onBack,
-}: { route: GatewayRoute; destCity: string; posts?: PostLinkData[]; onBack: () => void }) {
+  route: initialRoute, destCity, posts, reprice, onBack,
+}: {
+  route: GatewayRoute;
+  destCity: string;
+  posts?: PostLinkData[];
+  reprice: (gatewayIata: string, stayNights: number) => Promise<GatewayRoute | null>;
+  onBack: () => void;
+}) {
+  const [route, setRoute] = useState(initialRoute);
+  const [stay, setStay] = useState(3);
+  const [repricing, setRepricing] = useState(false);
+  const [noFare, setNoFare] = useState(false);
+  const firstRender = useRef(true);
   const city = route.gateway_city ?? route.gateway_iata;
+
+  // Re-price leg-2 when the stay length changes (debounced; skip initial render).
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; return; }
+    let cancelled = false;
+    setRepricing(true);
+    setNoFare(false);
+    const t = setTimeout(async () => {
+      const updated = await reprice(initialRoute.gateway_iata, stay);
+      if (cancelled) return;
+      if (updated) setRoute(updated);
+      else setNoFare(true);
+      setRepricing(false);
+    }, 450);
+    return () => { cancelled = true; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stay]);
+
   return (
     <div className="flex flex-col gap-3">
       <button onClick={onBack} className="flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
@@ -262,8 +310,22 @@ function GatewayItinerary({
             </div>
           </div>
 
-          <div className="border-t py-2 text-center text-xs text-muted-foreground">
-            <Moon className="mr-1 inline h-3.5 w-3.5" /> 3 nights in {city}
+          {/* Stay control — adjusts the onward (leg-2) date and re-prices live */}
+          <div className="flex items-center justify-center gap-3 border-t py-2.5">
+            <Button type="button" variant="outline" size="icon" className="h-8 w-8"
+              disabled={stay <= STAY_MIN || repricing}
+              onClick={() => setStay((s) => Math.max(STAY_MIN, s - 1))} aria-label="Fewer nights">
+              <Minus className="h-3.5 w-3.5" />
+            </Button>
+            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <Moon className="h-3.5 w-3.5" /> {stay} nights in {city}
+              {repricing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            </span>
+            <Button type="button" variant="outline" size="icon" className="h-8 w-8"
+              disabled={stay >= STAY_MAX || repricing}
+              onClick={() => setStay((s) => Math.min(STAY_MAX, s + 1))} aria-label="More nights">
+              <Plus className="h-3.5 w-3.5" />
+            </Button>
           </div>
 
           <div className="flex items-center justify-between gap-3 border-t py-2">
@@ -282,6 +344,12 @@ function GatewayItinerary({
             </div>
           </div>
 
+          {noFare && (
+            <p className="border-t py-2 text-center text-xs text-muted-foreground">
+              No onward flight found for a {stay}-night stay — showing your last result. Try another length.
+            </p>
+          )}
+
           <div className="flex items-center justify-between border-t pt-3">
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">Estimated total</span>
@@ -295,7 +363,7 @@ function GatewayItinerary({
       {posts && posts.length > 0 && <PostLink iata={route.gateway_iata} posts={posts} />}
 
       <p className="text-xs text-muted-foreground">
-        Staying 3 nights in {city} by default — you can adjust your dates when you choose each flight on Aviasales.
+        Pick how many nights to spend in {city} above ({STAY_MIN}–{STAY_MAX}) — fine-tune exact dates when you book each flight on Aviasales.
       </p>
     </div>
   );

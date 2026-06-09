@@ -37,6 +37,7 @@ import {
   DestinationAutocomplete,
   type AirportSelection,
 } from "@/components/DestinationAutocomplete";
+import { isGatewaySearchEnabled } from "@/lib/featureFlags";
 
 const HOME_AIRPORT_KEY = "treverra:home_airport";
 
@@ -252,6 +253,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
   }, []);
 
   const dateMode = form.watch("dateMode");
+  const pivot = isGatewaySearchEnabled(); // hide one-way/round-trip toggle in the pivot (always one-way)
 
   const [targetDateOpen, setTargetDateOpen] = useState(false);
   const [rangeStartOpen, setRangeStartOpen] = useState(false);
@@ -412,26 +414,28 @@ export function SearchForm({ onSearch }: SearchFormProps) {
         />
 
         {/* Trip type toggle */}
-        <FormField
-          control={form.control}
-          name="tripType"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Trip type</FormLabel>
-              <Tabs
-                defaultValue="one_way"
-                value={field.value}
-                onValueChange={field.onChange}
-                className="w-full"
-              >
-                <TabsList className="grid w-full grid-cols-2">
-                  <TabsTrigger value="one_way">One way</TabsTrigger>
-                  <TabsTrigger value="round_trip">Round trip</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </FormItem>
-          )}
-        />
+        {!pivot && (
+          <FormField
+            control={form.control}
+            name="tripType"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Trip type</FormLabel>
+                <Tabs
+                  defaultValue="one_way"
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  className="w-full"
+                >
+                  <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="one_way">One way</TabsTrigger>
+                    <TabsTrigger value="round_trip">Round trip</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </FormItem>
+            )}
+          />
+        )}
 
         {/* Date mode toggle */}
         <FormField
