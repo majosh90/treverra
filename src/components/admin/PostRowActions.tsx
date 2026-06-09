@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,11 +22,15 @@ import {
 import {
   usePublishPost,
   useUnpublishPost,
+  useSchedulePost,
   useDeletePost,
   type AdminPostRow,
 } from "@/hooks/useAdminPostsList";
+import { getPostState } from "@/lib/posts/postState";
+import { formatArDateTime } from "@/lib/posts/schedule";
+import { SchedulePostDialog } from "./SchedulePostDialog";
 
-type DialogKind = "publish" | "unpublish" | "delete" | null;
+type DialogKind = "publish" | "unpublish" | "delete" | "cancelschedule" | null;
 
 interface Props {
   post: AdminPostRow;
@@ -46,9 +50,11 @@ export function PostRowActions({ post, onEdit }: Props) {
   const [dialog, setDialog] = useState<DialogKind>(null);
   const publish = usePublishPost();
   const unpublish = useUnpublishPost();
+  const schedule = useSchedulePost();
   const del = useDeletePost();
+  const openScheduleRef = useRef<(() => void) | null>(null);
 
-  const isPublished = post.published_at !== null;
+  const state = getPostState(post.published_at);
   const closeDialog = () => setDialog(null);
 
   const handlePublish = () => {
@@ -66,11 +72,32 @@ export function PostRowActions({ post, onEdit }: Props) {
     unpublish.mutate(
       { id: post.id },
       {
-        onSuccess: () => toast.success("Post unpublished"),
+        onSuccess: () => toast.success("Moved to draft"),
         onError: (e) => toast.error(`Couldn't unpublish: ${e.message}`),
       },
     );
     closeDialog();
+  };
+
+  const handleCancelSchedule = () => {
+    unpublish.mutate(
+      { id: post.id },
+      {
+        onSuccess: () => toast.success("Schedule canceled — moved to draft"),
+        onError: (e) => toast.error(`Couldn't cancel schedule: ${e.message}`),
+      },
+    );
+    closeDialog();
+  };
+
+  const handleSchedule = async (iso: string) => {
+    await schedule.mutateAsync(
+      { id: post.id, publishedAt: iso },
+      {
+        onSuccess: () => toast.success(`Scheduled for ${formatArDateTime(iso)}`),
+        onError: (e) => toast.error(`Couldn't schedule: ${e.message}`),
+      },
+    );
   };
 
   const handleDelete = () => {
@@ -99,15 +126,38 @@ export function PostRowActions({ post, onEdit }: Props) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onClick={stop}>
           <DropdownMenuItem onSelect={() => onEdit(post.id)}>Edit</DropdownMenuItem>
-          {isPublished ? (
+
+          {state === "draft" && (
+            <>
+              <DropdownMenuItem onSelect={() => setDialog("publish")}>
+                Publish now
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openScheduleRef.current?.()}>
+                Schedule…
+              </DropdownMenuItem>
+            </>
+          )}
+
+          {state === "scheduled" && (
+            <>
+              <DropdownMenuItem onSelect={() => openScheduleRef.current?.()}>
+                Reschedule…
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setDialog("publish")}>
+                Publish now
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setDialog("cancelschedule")}>
+                Cancel schedule
+              </DropdownMenuItem>
+            </>
+          )}
+
+          {state === "live" && (
             <DropdownMenuItem onSelect={() => setDialog("unpublish")}>
               Unpublish
             </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem onSelect={() => setDialog("publish")}>
-              Publish
-            </DropdownMenuItem>
           )}
+
           <DropdownMenuSeparator />
           <DropdownMenuItem
             className="text-destructive focus:text-destructive"
@@ -118,21 +168,38 @@ export function PostRowActions({ post, onEdit }: Props) {
         </DropdownMenuContent>
       </DropdownMenu>
 
+      {/* Schedule / reschedule — opened imperatively from the menu */}
+      <SchedulePostDialog
+        publishedAt={post.published_at}
+        title={state === "scheduled" ? "Reschedule post" : "Schedule post"}
+        confirmLabel={state === "scheduled" ? "Reschedule" : "Schedule"}
+        onConfirm={handleSchedule}
+        trigger={(open) => {
+          openScheduleRef.current = open;
+          return null;
+        }}
+      />
+
       <AlertDialog
         open={dialog === "publish"}
         onOpenChange={(o) => !o && closeDialog()}
       >
         <AlertDialogContent onClick={stop} onPointerDown={stop}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Publish this post?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {state === "scheduled" ? "Publish now instead?" : "Publish this post?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              It will become publicly visible at <code>/blog/{post.slug}</code> and
-              appear in the sitemap. You can unpublish it later.
+              {state === "scheduled"
+                ? "This overrides the schedule and makes the post publicly visible right now."
+                : "It will become publicly visible immediately."}{" "}
+              It appears at <code>/blog/{post.slug}</code> and in the sitemap. You
+              can unpublish it later.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handlePublish}>Publish</AlertDialogAction>
+            <AlertDialogAction onClick={handlePublish}>Publish now</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -152,6 +219,27 @@ export function PostRowActions({ post, onEdit }: Props) {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleUnpublish}>
               Unpublish
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={dialog === "cancelschedule"}
+        onOpenChange={(o) => !o && closeDialog()}
+      >
+        <AlertDialogContent onClick={stop} onPointerDown={stop}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel the schedule?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The post will move back to draft and stay hidden. You can schedule or
+              publish it again anytime.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep schedule</AlertDialogCancel>
+            <AlertDialogAction onClick={handleCancelSchedule}>
+              Cancel schedule
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

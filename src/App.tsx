@@ -15,6 +15,7 @@ import NotFound from "./pages/NotFound.tsx";
 import AdminLogin from "./pages/admin/AdminLogin.tsx";
 import AdminPostsList from "./pages/admin/AdminPostsList.tsx";
 import AdminPostEdit from "./pages/admin/AdminPostEdit.tsx";
+import AdminCalendar from "./pages/admin/AdminCalendar.tsx";
 import BlogList from "./pages/blog/BlogList.tsx";
 import BlogPost from "./pages/blog/BlogPost.tsx";
 import Confirm from "./pages/Confirm.tsx";
@@ -47,6 +48,7 @@ const router = createBrowserRouter([
       { path: "/admin", element: gated(<Navigate to="/admin/posts" replace />) },
       { path: "/admin/posts", element: gated(<AdminPostsList />) },
       { path: "/admin/posts/:id", element: gated(<AdminPostEdit />) },
+      { path: "/admin/calendar", element: gated(<AdminCalendar />) },
       { path: "*", element: <NotFound /> },
     ],
   },

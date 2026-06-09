@@ -5,7 +5,6 @@ import { AlertCircle, Plus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Table,
@@ -17,10 +16,13 @@ import {
 } from "@/components/ui/table";
 import { PostRowActions } from "@/components/admin/PostRowActions";
 import { PostListItemMobile } from "@/components/admin/PostListItemMobile";
+import { PostStatusBadge } from "@/components/admin/PostStatusBadge";
 import { PostListSkeleton } from "@/components/admin/PostListSkeleton";
 import { useAdminPostsList, type AdminPostRow } from "@/hooks/useAdminPostsList";
 import { createDraftPost } from "@/lib/posts/createDraftPost";
 import { formatPrimaryDestination } from "@/lib/posts/derivePrimaryDestination";
+import { getPostState } from "@/lib/posts/postState";
+import { formatArDateTime } from "@/lib/posts/schedule";
 
 export default function AdminPostsList() {
   const navigate = useNavigate();
@@ -137,7 +139,7 @@ function PostsListBody({
           </TableHeader>
           <TableBody>
             {posts.map((post) => {
-              const isPublished = post.published_at !== null;
+              const isScheduled = getPostState(post.published_at) === "scheduled";
               return (
                 <TableRow
                   key={post.id}
@@ -145,11 +147,16 @@ function PostsListBody({
                   onClick={() => onOpen(post.id)}
                 >
                   <TableCell>
-                    <Badge variant={isPublished ? "default" : "secondary"}>
-                      {isPublished ? "Published" : "Draft"}
-                    </Badge>
+                    <PostStatusBadge publishedAt={post.published_at} />
                   </TableCell>
-                  <TableCell className="font-medium">{post.title}</TableCell>
+                  <TableCell className="font-medium">
+                    {post.title}
+                    {isScheduled && post.published_at && (
+                      <span className="block text-xs font-normal text-primary">
+                        Goes live {formatArDateTime(post.published_at)}
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell className="text-muted-foreground">
                     {formatPrimaryDestination(post.primaryDestination)}
                   </TableCell>
