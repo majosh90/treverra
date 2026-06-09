@@ -5,6 +5,7 @@ import {
   type PostDestinationRow,
   type PrimaryDestination,
 } from "@/lib/posts/derivePrimaryDestination";
+import { getPostState, POST_STATE_ORDER } from "@/lib/posts/postState";
 
 export const ADMIN_POSTS_QUERY_KEY = ["admin", "posts"] as const;
 
@@ -39,7 +40,7 @@ async function fetchAdminPosts(): Promise<AdminPostRow[]> {
 
   if (error) throw error;
 
-  return (data as unknown as RawPostRow[]).map((row) => ({
+  const rows: AdminPostRow[] = (data as unknown as RawPostRow[]).map((row) => ({
     id: row.id,
     slug: row.slug,
     title: row.title,
@@ -47,6 +48,21 @@ async function fetchAdminPosts(): Promise<AdminPostRow[]> {
     updated_at: row.updated_at,
     primaryDestination: derivePrimaryDestination(row.post_destinations),
   }));
+
+  // Group by state so Scheduled never interleaves with Live:
+  //   Draft (newest edited) → Scheduled (soonest next) → Live (newest published).
+  const now = new Date();
+  rows.sort((a, b) => {
+    const sa = POST_STATE_ORDER[getPostState(a.published_at, now)];
+    const sb = POST_STATE_ORDER[getPostState(b.published_at, now)];
+    if (sa !== sb) return sa - sb;
+    if (sa === POST_STATE_ORDER.draft) return b.updated_at.localeCompare(a.updated_at);
+    if (sa === POST_STATE_ORDER.scheduled)
+      return (a.published_at ?? "").localeCompare(b.published_at ?? "");
+    return (b.published_at ?? "").localeCompare(a.published_at ?? "");
+  });
+
+  return rows;
 }
 
 export function useAdminPostsList() {
@@ -121,6 +137,19 @@ export function usePublishPost() {
     },
     (prev, { id }) =>
       applyPatch(prev, id, { published_at: new Date().toISOString() }),
+  );
+}
+
+export function useSchedulePost() {
+  return usePostMutation<{ id: string; publishedAt: string }>(
+    async ({ id, publishedAt }) => {
+      const { error } = await supabase
+        .from("posts")
+        .update({ published_at: publishedAt })
+        .eq("id", id);
+      if (error) throw error;
+    },
+    (prev, { id, publishedAt }) => applyPatch(prev, id, { published_at: publishedAt }),
   );
 }
 

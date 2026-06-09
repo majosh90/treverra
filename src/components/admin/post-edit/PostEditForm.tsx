@@ -40,6 +40,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { MarkdownRenderer } from "@/components/markdown/MarkdownRenderer";
+import { getPostState } from "@/lib/posts/postState";
+import { formatArDateTime } from "@/lib/posts/schedule";
+import { PostStatusBadge } from "@/components/admin/PostStatusBadge";
+import { SchedulePostDialog } from "@/components/admin/SchedulePostDialog";
 import { ImageUrlPreview } from "./ImageUrlPreview";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { TagChipInput } from "./TagChipInput";
@@ -98,7 +102,7 @@ const postEditSchema = z.object({
 export function PostEditForm({ post }: { post: JoinedAdminPost }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const isPublished = post.published_at !== null;
+  const state = getPostState(post.published_at);
 
   const initialLabels: DestinationLabel[] = (post.post_destinations ?? []).map((d) => ({
     iata_code: d.iata_code,
@@ -276,7 +280,34 @@ export function PostEditForm({ post }: { post: JoinedAdminPost }) {
     },
   });
 
-  // ===== Unpublish mutation =====
+  // ===== Schedule mutation (saves first, like publish) =====
+  const scheduleMutation = useMutation({
+    mutationFn: async (iso: string) => {
+      const values = form.getValues();
+      const valid = await form.trigger();
+      if (!valid) throw new Error("Fix validation errors before scheduling");
+      await saveMutation.mutateAsync(values);
+      const { data, error } = await supabase
+        .from("posts")
+        .update({ published_at: iso })
+        .eq("id", post.id)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: (_data, iso) => {
+      queryClient.invalidateQueries({ queryKey: adminPostQueryKey(post.id) });
+      queryClient.invalidateQueries({ queryKey: ["admin", "posts"] });
+      toast.success(`Scheduled for ${formatArDateTime(iso)}`);
+    },
+    onError: (err) => {
+      if (saveMutation.isError) return;
+      toast.error(`Couldn't schedule: ${(err as Error).message}`);
+    },
+  });
+
+  // ===== Unpublish / cancel-schedule mutation (both clear published_at) =====
   const unpublishMutation = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase
@@ -291,10 +322,10 @@ export function PostEditForm({ post }: { post: JoinedAdminPost }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: adminPostQueryKey(post.id) });
       queryClient.invalidateQueries({ queryKey: ["admin", "posts"] });
-      toast.success("Post unpublished");
+      toast.success("Moved to draft");
     },
     onError: (err) => {
-      toast.error(`Couldn't unpublish: ${(err as Error).message}`);
+      toast.error(`Couldn't update: ${(err as Error).message}`);
     },
   });
 
@@ -321,54 +352,120 @@ export function PostEditForm({ post }: { post: JoinedAdminPost }) {
   const saving = saveMutation.isPending;
   const publishing = publishMutation.isPending;
   const unpublishing = unpublishMutation.isPending;
-  const anyBusy = saving || publishing || unpublishing;
+  const scheduling = scheduleMutation.isPending;
+  const anyBusy = saving || publishing || unpublishing || scheduling;
+
+  const scheduleDesktop = (label: string, dialogTitle: string) => (
+    <SchedulePostDialog
+      publishedAt={post.published_at}
+      title={dialogTitle}
+      confirmLabel={label.replace("…", "")}
+      onConfirm={async (iso) => {
+        await scheduleMutation.mutateAsync(iso);
+      }}
+      trigger={(open) => (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11"
+          disabled={anyBusy}
+          onClick={open}
+        >
+          {scheduling && <Loader2 className="h-4 w-4 animate-spin" />}
+          {label}
+        </Button>
+      )}
+    />
+  );
+
+  const publishDesktop = (label: string, title: string, description: string) => (
+    <ConfirmActionDialog
+      title={title}
+      description={description}
+      confirmLabel={label}
+      onConfirm={async () => {
+        await publishMutation.mutateAsync();
+      }}
+      trigger={(open) => (
+        <Button type="button" variant="secondary" className="h-11" disabled={anyBusy} onClick={open}>
+          {publishing && <Loader2 className="h-4 w-4 animate-spin" />}
+          {label}
+        </Button>
+      )}
+    />
+  );
+
+  const clearDesktop = (label: string, title: string, description: string) => (
+    <ConfirmActionDialog
+      title={title}
+      description={description}
+      confirmLabel={label}
+      destructive
+      onConfirm={async () => {
+        await unpublishMutation.mutateAsync();
+      }}
+      trigger={(open) => (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 text-muted-foreground"
+          disabled={anyBusy}
+          onClick={open}
+        >
+          {unpublishing && <Loader2 className="h-4 w-4 animate-spin" />}
+          {label}
+        </Button>
+      )}
+    />
+  );
 
   // ===== Header =====
   const headerActions = (
     <>
       <div className="hidden sm:flex items-center gap-2">
+        {state === "scheduled" && post.published_at && (
+          <span className="hidden lg:inline text-sm text-primary mr-1">
+            Goes live {formatArDateTime(post.published_at)}
+          </span>
+        )}
         <Button type="button" onClick={onSubmit} disabled={anyBusy} className="h-11">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           Save draft
         </Button>
-        {!isPublished ? (
-          <ConfirmActionDialog
-            title="Publish this post?"
-            description="The post will be saved with current changes and become publicly visible."
-            confirmLabel="Publish"
-            onConfirm={async () => {
-              await publishMutation.mutateAsync();
-            }}
-            trigger={(open) => (
-              <Button type="button" variant="secondary" className="h-11" disabled={anyBusy} onClick={open}>
-                {publishing && <Loader2 className="h-4 w-4 animate-spin" />}
-                Publish
-              </Button>
+
+        {state === "draft" && (
+          <>
+            {scheduleDesktop("Schedule…", "Schedule post")}
+            {publishDesktop(
+              "Publish",
+              "Publish this post?",
+              "The post will be saved with current changes and become publicly visible.",
             )}
-          />
-        ) : (
-          <ConfirmActionDialog
-            title="Unpublish this post?"
-            description="The post will become a draft and stop showing publicly. Your in-progress edits won't be saved by this action."
-            confirmLabel="Unpublish"
-            destructive
-            onConfirm={async () => {
-              await unpublishMutation.mutateAsync();
-            }}
-            trigger={(open) => (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 text-muted-foreground"
-                disabled={anyBusy}
-                onClick={open}
-              >
-                {unpublishing && <Loader2 className="h-4 w-4 animate-spin" />}
-                Unpublish
-              </Button>
-            )}
-          />
+          </>
         )}
+
+        {state === "scheduled" && (
+          <>
+            {scheduleDesktop("Reschedule…", "Reschedule post")}
+            {publishDesktop(
+              "Publish now",
+              "Publish now instead?",
+              "This overrides the schedule and makes the post publicly visible right now.",
+            )}
+            {clearDesktop(
+              "Cancel schedule",
+              "Cancel the schedule?",
+              "The post will move back to draft and stay hidden. You can schedule or publish it again anytime.",
+            )}
+          </>
+        )}
+
+        {state === "live" &&
+          clearDesktop(
+            "Unpublish",
+            "Unpublish this post?",
+            "The post will become a draft and stop showing publicly. Your in-progress edits won't be saved by this action.",
+          )}
       </div>
 
       <div className="flex sm:hidden items-center gap-2">
@@ -382,10 +479,38 @@ export function PostEditForm({ post }: { post: JoinedAdminPost }) {
               <MoreVertical className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            {!isPublished ? (
-              <PublishMenuItem onConfirm={() => publishMutation.mutateAsync().then(() => undefined)} />
-            ) : (
+          <DropdownMenuContent align="end" className="w-56">
+            {state === "draft" && (
+              <>
+                <ScheduleMenuItem
+                  publishedAt={post.published_at}
+                  label="Schedule…"
+                  dialogTitle="Schedule post"
+                  confirmLabel="Schedule"
+                  onConfirm={(iso) => scheduleMutation.mutateAsync(iso).then(() => undefined)}
+                />
+                <PublishMenuItem onConfirm={() => publishMutation.mutateAsync().then(() => undefined)} />
+              </>
+            )}
+            {state === "scheduled" && (
+              <>
+                <ScheduleMenuItem
+                  publishedAt={post.published_at}
+                  label="Reschedule…"
+                  dialogTitle="Reschedule post"
+                  confirmLabel="Reschedule"
+                  onConfirm={(iso) => scheduleMutation.mutateAsync(iso).then(() => undefined)}
+                />
+                <PublishMenuItem
+                  label="Publish now"
+                  onConfirm={() => publishMutation.mutateAsync().then(() => undefined)}
+                />
+                <CancelScheduleMenuItem
+                  onConfirm={() => unpublishMutation.mutateAsync().then(() => undefined)}
+                />
+              </>
+            )}
+            {state === "live" && (
               <UnpublishMenuItem onConfirm={() => unpublishMutation.mutateAsync().then(() => undefined)} />
             )}
             <DropdownMenuSeparator />
@@ -413,9 +538,12 @@ export function PostEditForm({ post }: { post: JoinedAdminPost }) {
 
         <div className="sticky top-0 z-20 -mx-4 px-4 py-3 bg-background/95 backdrop-blur border-b border-border">
           <div className="flex items-center justify-between gap-3">
-            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight truncate">
-              Edit post
-            </h1>
+            <div className="flex items-center gap-3 min-w-0">
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight truncate">
+                Edit post
+              </h1>
+              <PostStatusBadge publishedAt={post.published_at} />
+            </div>
             {headerActions}
           </div>
         </div>
@@ -708,12 +836,22 @@ function PreviewColumn({ body }: { body: string }) {
   );
 }
 
-function PublishMenuItem({ onConfirm }: { onConfirm: () => Promise<void> }) {
+function PublishMenuItem({
+  onConfirm,
+  label = "Publish",
+}: {
+  onConfirm: () => Promise<void>;
+  label?: string;
+}) {
   return (
     <ConfirmActionDialog
-      title="Publish this post?"
-      description="The post will be saved with current changes and become publicly visible."
-      confirmLabel="Publish"
+      title={label === "Publish" ? "Publish this post?" : "Publish now instead?"}
+      description={
+        label === "Publish"
+          ? "The post will be saved with current changes and become publicly visible."
+          : "This overrides the schedule and makes the post publicly visible right now."
+      }
+      confirmLabel={label}
       onConfirm={onConfirm}
       trigger={(open) => (
         <DropdownMenuItem
@@ -723,7 +861,64 @@ function PublishMenuItem({ onConfirm }: { onConfirm: () => Promise<void> }) {
             open();
           }}
         >
-          Publish
+          {label}
+        </DropdownMenuItem>
+      )}
+    />
+  );
+}
+
+function ScheduleMenuItem({
+  publishedAt,
+  label,
+  dialogTitle,
+  confirmLabel,
+  onConfirm,
+}: {
+  publishedAt: string | null;
+  label: string;
+  dialogTitle: string;
+  confirmLabel: string;
+  onConfirm: (iso: string) => Promise<void> | void;
+}) {
+  return (
+    <SchedulePostDialog
+      publishedAt={publishedAt}
+      title={dialogTitle}
+      confirmLabel={confirmLabel}
+      onConfirm={onConfirm}
+      trigger={(open) => (
+        <DropdownMenuItem
+          className="min-h-11 cursor-pointer"
+          onSelect={(e) => {
+            e.preventDefault();
+            open();
+          }}
+        >
+          {label}
+        </DropdownMenuItem>
+      )}
+    />
+  );
+}
+
+function CancelScheduleMenuItem({ onConfirm }: { onConfirm: () => Promise<void> }) {
+  return (
+    <ConfirmActionDialog
+      title="Cancel the schedule?"
+      description="The post will move back to draft and stay hidden."
+      confirmLabel="Cancel schedule"
+      destructive
+      onConfirm={onConfirm}
+      trigger={(open) => (
+        <DropdownMenuItem
+          className="min-h-11 cursor-pointer"
+          onSelect={(e) => {
+            e.preventDefault();
+            open();
+          }}
+        >
+          Cancel schedule
         </DropdownMenuItem>
       )}
     />
