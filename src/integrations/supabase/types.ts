@@ -107,6 +107,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           faqs: Json
+          hero_image_alt: string | null
           hero_image_url: string | null
           id: string
           meta_description: string | null
@@ -122,6 +123,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           faqs?: Json
+          hero_image_alt?: string | null
           hero_image_url?: string | null
           id?: string
           meta_description?: string | null
@@ -137,6 +139,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           faqs?: Json
+          hero_image_alt?: string | null
           hero_image_url?: string | null
           id?: string
           meta_description?: string | null
