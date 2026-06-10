@@ -76,7 +76,7 @@ export default function BlogPost() {
         <div className="w-full bg-muted">
           <img
             src={data.hero_image_url}
-            alt=""
+            alt={data.hero_image_alt ?? ""}
             className="mx-auto max-h-96 w-full object-cover"
           />
         </div>

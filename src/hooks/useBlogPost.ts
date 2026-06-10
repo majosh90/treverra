@@ -12,6 +12,7 @@ export interface BlogPost {
   title: string;
   body_markdown: string;
   hero_image_url: string | null;
+  hero_image_alt: string | null;
   meta_description: string | null;
   og_image_url: string | null;
   tags: string[];
@@ -47,7 +48,7 @@ export function useBlogPost(slug: string | undefined) {
       const { data, error } = await supabase
         .from("posts")
         .select(
-          "id, slug, title, body_markdown, hero_image_url, meta_description, og_image_url, tags, faqs, published_at, updated_at, post_destinations(iata_code, airports(city, country))",
+          "id, slug, title, body_markdown, hero_image_url, hero_image_alt, meta_description, og_image_url, tags, faqs, published_at, updated_at, post_destinations(iata_code, airports(city, country))",
         )
         .eq("slug", slug!)
         .order("created_at", { foreignTable: "post_destinations", ascending: true })
