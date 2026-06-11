@@ -701,6 +701,12 @@ Deno.serve(async (req) => {
   }
 
   // ----- Overlap fallback for Kiwi-sourced rows (range queries only) -----
+  // v36 (2026-06-11): union-of-overlapping-rows. The previous behavior required
+  // a single cached window to fully CONTAIN the requested range, which a fan-out
+  // of disjoint 7-day windows can never satisfy for the default +/-7 flexible
+  // search. Now: fetch every fresh Kiwi-sourced row whose window OVERLAPS the
+  // range, merge their results (fresher rows win on collision), dedupe by
+  // (origin_iata, depart_date), and filter to the requested range.
   if (!cachedBase && !forceRefresh && date_start && date_end) {
     const overlapCutoff = new Date(
       Date.now() - CACHE_TTL_DAYS * 24 * 60 * 60 * 1000
@@ -711,12 +717,12 @@ Deno.serve(async (req) => {
       .select("results, updated_at, window_start, window_end")
       .eq("destination_iata", destination)
       .eq("trip_type", trip_type)
-      .lte("window_start", date_start)
-      .gte("window_end", date_end)
+      .lte("window_start", date_end)
+      .gte("window_end", date_start)
       .gte("updated_at", overlapCutoff)
       .contains("results", JSON.stringify([{ source: "kiwi" }]))
-      .order("updated_at", { ascending: false })
-      .limit(1);
+      .order("updated_at", { ascending: true })
+      .limit(30);
 
     overlapQuery = filterToken
       ? overlapQuery.eq("region_filter", filterToken)
@@ -726,14 +732,20 @@ Deno.serve(async (req) => {
     if (overlapErr) {
       console.error("Overlap lookup error (non-fatal):", overlapErr);
     } else if (overlapRows && overlapRows.length > 0) {
-      const overlapResults = overlapRows[0].results as NormalizedResult[];
-      const windowed = overlapResults.filter(
-        (r) => r.depart_date >= date_start && r.depart_date <= date_end
-      );
+      // Rows are ordered oldest -> newest, so fresher rows overwrite on collision.
+      const mergedMap = new Map<string, NormalizedResult>();
+      for (const row of overlapRows) {
+        const rowResults = (row.results ?? []) as NormalizedResult[];
+        for (const r of rowResults) {
+          if (r.depart_date < date_start || r.depart_date > date_end) continue;
+          mergedMap.set(`${r.origin_iata}|${r.depart_date}`, r);
+        }
+      }
+      const windowed = Array.from(mergedMap.values());
       if (windowed.length > 0) {
         cachedBase = windowed;
         console.log(
-          `Overlap HIT: ${cacheKey} (matched cached window ${overlapRows[0].window_start}..${overlapRows[0].window_end})`
+          `Overlap HIT (union): ${cacheKey} (${overlapRows.length} rows merged, ${windowed.length} results in range)`
         );
       }
     }
