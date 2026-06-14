@@ -38,6 +38,9 @@ import {
   type AirportSelection,
 } from "@/components/DestinationAutocomplete";
 import { isGatewaySearchEnabled } from "@/lib/featureFlags";
+import { useAuth } from "@/contexts/AuthContext";
+import { ToggleChip } from "@/components/accounts/ToggleChip";
+import { loadPreferredOrigins, resolveOriginFilter, type PreferredOrigin } from "@/lib/accounts/origins";
 
 const HOME_AIRPORT_KEY = "treverra:home_airport";
 
@@ -167,6 +170,7 @@ export interface SearchParams {
   flexibility?: number;
   origin_region?: string;
   home_airport?: AirportSelection;
+  origin?: { tier: string; value: string; label: string };
 }
 
 interface SearchFormProps {
@@ -210,6 +214,27 @@ export function SearchForm({ onSearch }: SearchFormProps) {
       originRegion: undefined,
     },
   });
+
+  const { user } = useAuth();
+  const [preferredOrigins, setPreferredOrigins] = useState<PreferredOrigin[]>([]);
+  const [selectedOrigin, setSelectedOrigin] = useState<{ tier: string; value: string; label: string } | null>(null);
+  const [selectedOriginId, setSelectedOriginId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) { setPreferredOrigins([]); return; }
+    let ignore = false;
+    loadPreferredOrigins(user.id).then((o) => { if (!ignore) setPreferredOrigins(o); });
+    return () => { ignore = true; };
+  }, [user]);
+
+  const onPickPreferredOrigin = async (o: PreferredOrigin) => {
+    const resolved = await resolveOriginFilter(o);
+    if (!resolved) return;
+    setSelectedOrigin(resolved);
+    setSelectedOriginId(o.id);
+    form.setValue("homeAirport", null, { shouldValidate: false });
+    try { localStorage.removeItem(HOME_AIRPORT_KEY); } catch { /* ignore */ }
+  };
 
   // Hydrate home airport from localStorage on mount
   useEffect(() => {
@@ -270,6 +295,10 @@ export function SearchForm({ onSearch }: SearchFormProps) {
 
     if (data.homeAirport) {
       params.home_airport = data.homeAirport as AirportSelection;
+    }
+
+    if (selectedOrigin && !data.homeAirport) {
+      params.origin = selectedOrigin;
     }
 
     if (data.dateMode === "flexible" && data.targetDate) {
@@ -366,6 +395,28 @@ export function SearchForm({ onSearch }: SearchFormProps) {
           )}
         />
 
+        {user && preferredOrigins.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-foreground">Preferred origins</p>
+            <div className="flex flex-wrap items-center gap-2">
+              {preferredOrigins.map((o) => (
+                <ToggleChip
+                  key={o.id}
+                  size="sm"
+                  label={o.city}
+                  selected={selectedOriginId === o.id}
+                  onClick={() => void onPickPreferredOrigin(o)}
+                />
+              ))}
+              {selectedOriginId && (
+                <button type="button" className="text-xs text-muted-foreground underline" onClick={() => { setSelectedOrigin(null); setSelectedOriginId(null); }}>
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Home airport (optional, persisted) */}
         <FormField
           control={form.control}
@@ -381,6 +432,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                     triggerClassName="bg-card"
                     onChange={(selection) => {
                       field.onChange(selection);
+                      if (selection) { setSelectedOrigin(null); setSelectedOriginId(null); }
                       try {
                         if (selection) {
                           localStorage.setItem(

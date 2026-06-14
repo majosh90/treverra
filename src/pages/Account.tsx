@@ -14,6 +14,7 @@ import { ToggleChip } from "@/components/accounts/ToggleChip";
 import { useToast } from "@/hooks/use-toast";
 import { TRAVEL_INTERESTS, MONTHS, monthShort } from "@/lib/accounts/interests";
 import { migrateAnonSavedSearches } from "@/lib/accounts/savedSearches";
+import { loadPreferredOrigins, syncPrimaryOrigin, MAX_ORIGINS, type PreferredOrigin } from "@/lib/accounts/origins";
 import { SITE_NAME } from "@/lib/seo/constants";
 
 interface WishRow { id: string; label: string; months: number[]; kind: string; }
@@ -56,6 +57,9 @@ export default function Account() {
   const [wishes, setWishes] = useState<WishRow[]>([]);
   const [searches, setSearches] = useState<SavedSearchRow[]>([]);
   const [gateways, setGateways] = useState<SavedGatewayRow[]>([]);
+  const [origins, setOrigins] = useState<PreferredOrigin[]>([]);
+  const [newOrigin, setNewOrigin] = useState<PlaceSelection | null>(null);
+  const [addingOrigin, setAddingOrigin] = useState(false);
 
   const [newPlace, setNewPlace] = useState<PlaceSelection | null>(null);
   const [newMonths, setNewMonths] = useState<Set<number>>(new Set());
@@ -117,6 +121,7 @@ export default function Account() {
       await migrateAnonSavedSearches(user.id);
       await loadSearches(user.id);
       await loadGateways(user.id);
+      setOrigins(await loadPreferredOrigins(user.id));
       setLoading(false);
     })();
     return () => { ignore = true; };
@@ -175,6 +180,7 @@ export default function Account() {
   const saveSearchEdit = async () => {
     if (!user || !editSearchId) return;
     const patch = {
+      alert_enabled: true,
       date_mode: draftMode,
       months: draftMode === "months" ? [...draftMonths].sort((a, b) => a - b) : [],
       flex_days: draftMode === "flexible" ? draftFlex : null,
@@ -193,6 +199,31 @@ export default function Account() {
   const toggleGatewayAlert = async (id: string, enabled: boolean) => {
     setGateways((g) => g.map((r) => (r.id === id ? { ...r, alert_enabled: enabled } : r)));
     await supabase.from("saved_destinations").update({ alert_enabled: enabled }).eq("id", id);
+  };
+
+  const refreshOrigins = async () => {
+    if (!user) return;
+    const fresh = await loadPreferredOrigins(user.id);
+    setOrigins(fresh);
+    await syncPrimaryOrigin(user.id, fresh[0] ?? null);
+    setHomeLabel(fresh[0] ? `${fresh[0].city}, ${fresh[0].country}` : null);
+  };
+  const addOrigin = async () => {
+    if (!user || !newOrigin || !newOrigin.city || origins.length >= MAX_ORIGINS) return;
+    setAddingOrigin(true);
+    const { error } = await supabase.from("user_preferred_origins").upsert(
+      { user_id: user.id, city: newOrigin.city, country: newOrigin.country, metro_code: newOrigin.metro_code, sort_order: origins.length },
+      { onConflict: "user_id,city,country" },
+    );
+    if (error) toast({ variant: "destructive", title: "Couldn't add origin", description: error.message });
+    else { setNewOrigin(null); await refreshOrigins(); }
+    setAddingOrigin(false);
+  };
+  const removeOrigin = async (id: string) => {
+    if (!user) return;
+    setOrigins((o) => o.filter((r) => r.id !== id));
+    await supabase.from("user_preferred_origins").delete().eq("id", id);
+    await refreshOrigins();
   };
 
   const addWish = async () => {
@@ -231,8 +262,41 @@ export default function Account() {
               <h2 className="text-base font-semibold text-foreground">Profile</h2>
               <dl className="mt-3 space-y-2 text-sm">
                 <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Email</dt><dd className="text-foreground">{email}</dd></div>
-                <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Flying from</dt><dd className="text-foreground">{homeLabel ?? "Not set yet"}</dd></div>
               </dl>
+            </div>
+
+            {/* Flying from (up to 3 preferred origins) */}
+            <div className="rounded-lg border border-border bg-card p-5 space-y-4">
+              <div>
+                <h2 className="text-base font-semibold text-foreground">Flying from</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Up to {MAX_ORIGINS} home cities. The first is your default origin in search.</p>
+              </div>
+              {origins.length > 0 ? (
+                <ul className="space-y-2">
+                  {origins.map((o, i) => (
+                    <li key={o.id} className="flex items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2">
+                      <p className="min-w-0 truncate text-sm font-medium text-foreground">
+                        {o.city}, {o.country}
+                        {i === 0 && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Primary</span>}
+                      </p>
+                      <Button variant="ghost" size="icon" aria-label={`Remove ${o.city}`} onClick={() => void removeOrigin(o.id)}><X className="h-4 w-4" /></Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">No home city set yet.</p>
+              )}
+              {origins.length < MAX_ORIGINS && (
+                <div className="space-y-2 border-t border-border pt-4">
+                  <p className="text-sm font-medium text-foreground">Add a city</p>
+                  <PlaceAutocomplete value={newOrigin} onChange={setNewOrigin} mode="city" placeholder="Search a city…" />
+                  {newOrigin && (
+                    <Button className="h-10" onClick={() => void addOrigin()} disabled={addingOrigin}>
+                      {addingOrigin ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add city"}
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Interests */}

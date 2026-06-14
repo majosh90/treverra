@@ -100,6 +100,13 @@ export default function Onboarding() {
       return;
     }
 
+    if (home.city) {
+      await supabase.from("user_preferred_origins").upsert(
+        { user_id: user.id, city: home.city, country: home.country, metro_code: home.metro_code, sort_order: 0 },
+        { onConflict: "user_id,city,country" },
+      );
+    }
+
     if (interests.size > 0) {
       await supabase
         .from("user_travel_interests")

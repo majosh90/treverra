@@ -45,6 +45,7 @@ interface GatewayResponse {
 interface OriginFilter { tier: string; value: string; }
 
 function deriveOriginFilter(p: SearchParams): OriginFilter {
+  if (p.origin) return { tier: p.origin.tier, value: p.origin.value };
   if (p.home_airport) return { tier: "airport", value: p.home_airport.iata_code };
   return { tier: "region", value: p.origin_region ?? "north_america" };
 }

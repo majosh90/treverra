@@ -272,6 +272,12 @@ export type Database = {
         Update: { enabled?: boolean; flow?: string; frequency?: string | null; updated_at?: string; user_id?: string }
         Relationships: []
       }
+      user_preferred_origins: {
+        Row: { city: string; country: string; created_at: string; id: string; metro_code: string | null; sort_order: number; user_id: string }
+        Insert: { city: string; country: string; created_at?: string; id?: string; metro_code?: string | null; sort_order?: number; user_id: string }
+        Update: { city?: string; country?: string; created_at?: string; id?: string; metro_code?: string | null; sort_order?: number; user_id?: string }
+        Relationships: []
+      }
       user_travel_interests: {
         Row: { created_at: string; id: string; interest: string; user_id: string }
         Insert: { created_at?: string; id?: string; interest: string; user_id: string }
