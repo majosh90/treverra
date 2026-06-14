@@ -6,21 +6,22 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/button";
-import { DestinationAutocomplete, type AirportSelection } from "@/components/DestinationAutocomplete";
+import { PlaceAutocomplete, type PlaceSelection } from "@/components/PlaceAutocomplete";
 import { ToggleChip } from "@/components/accounts/ToggleChip";
 import { useToast } from "@/hooks/use-toast";
 import { TRAVEL_INTERESTS, MONTHS, HOME_AIRPORT_KEY } from "@/lib/accounts/interests";
 
-function loadStoredHomeAirport(): AirportSelection | null {
+// Migrate the anonymous home-airport (city-level) from localStorage into a PlaceSelection.
+function loadStoredHomeCity(): PlaceSelection | null {
   try {
     const raw = localStorage.getItem(HOME_AIRPORT_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.iata_code === "string" && typeof parsed.city === "string") {
-      return parsed as AirportSelection;
+    const p = JSON.parse(raw);
+    if (p && typeof p.city === "string" && typeof p.country === "string") {
+      return { kind: "city", city: p.city, country: p.country, metro_code: null, label: `${p.city}, ${p.country}` };
     }
   } catch {
-    /* ignore malformed */
+    /* ignore */
   }
   return null;
 }
@@ -32,18 +33,17 @@ export default function Onboarding() {
 
   const [checking, setChecking] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [homeAirport, setHomeAirport] = useState<AirportSelection | null>(null);
+  const [home, setHome] = useState<PlaceSelection | null>(null);
   const [interests, setInterests] = useState<Set<string>>(new Set());
-  const [followPlace, setFollowPlace] = useState<AirportSelection | null>(null);
-  const [followMonths, setFollowMonths] = useState<Set<number>>(new Set());
+  const [wishPlace, setWishPlace] = useState<PlaceSelection | null>(null);
+  const [wishMonths, setWishMonths] = useState<Set<number>>(new Set());
 
-  // If already onboarded, skip straight to the account page. Prefill home airport from anon localStorage.
   useEffect(() => {
     if (!user) return;
     let ignore = false;
     supabase
       .from("profiles")
-      .select("onboarded_at, home_airport_iata")
+      .select("onboarded_at")
       .eq("id", user.id)
       .maybeSingle()
       .then(({ data }) => {
@@ -52,7 +52,7 @@ export default function Onboarding() {
           navigate("/account", { replace: true });
           return;
         }
-        setHomeAirport(loadStoredHomeAirport());
+        setHome(loadStoredHomeCity());
         setChecking(false);
       });
     return () => {
@@ -60,27 +60,40 @@ export default function Onboarding() {
     };
   }, [user, navigate]);
 
-  const toggle = <T,>(set: Set<T>, val: T): Set<T> => {
-    const next = new Set(set);
-    if (next.has(val)) next.delete(val);
-    else next.add(val);
-    return next;
-  };
+  const toggleInterest = (val: string) =>
+    setInterests((s) => {
+      const next = new Set(s);
+      if (next.has(val)) next.delete(val);
+      else next.add(val);
+      return next;
+    });
+
+  const toggleMonth = (val: number) =>
+    setWishMonths((s) => {
+      const next = new Set(s);
+      if (next.has(val)) next.delete(val);
+      else next.add(val);
+      return next;
+    });
 
   const onSave = async () => {
     if (!user) return;
-    if (!homeAirport) {
-      toast({ variant: "destructive", title: "Pick your home airport", description: "It sharpens every gateway we show you." });
+    if (!home) {
+      toast({ variant: "destructive", title: "Pick the city you fly from", description: "It sharpens every gateway we show you." });
       return;
     }
     setSaving(true);
 
-    const { error: profileErr } = await supabase
-      .from("profiles")
-      .upsert(
-        { id: user.id, home_airport_iata: homeAirport.iata_code, onboarded_at: new Date().toISOString() },
-        { onConflict: "id" },
-      );
+    const { error: profileErr } = await supabase.from("profiles").upsert(
+      {
+        id: user.id,
+        home_city: home.city,
+        home_country: home.country,
+        home_metro_code: home.metro_code,
+        onboarded_at: new Date().toISOString(),
+      },
+      { onConflict: "id" },
+    );
     if (profileErr) {
       setSaving(false);
       toast({ variant: "destructive", title: "Couldn't save your profile", description: profileErr.message });
@@ -88,25 +101,29 @@ export default function Onboarding() {
     }
 
     if (interests.size > 0) {
-      await supabase.from("user_travel_interests").upsert(
-        [...interests].map((interest) => ({ user_id: user.id, interest })),
-        { onConflict: "user_id,interest", ignoreDuplicates: true },
-      );
+      await supabase
+        .from("user_travel_interests")
+        .upsert([...interests].map((interest) => ({ user_id: user.id, interest })), {
+          onConflict: "user_id,interest",
+          ignoreDuplicates: true,
+        });
     }
 
-    if (followPlace) {
+    if (wishPlace) {
       await supabase.from("user_destination_interests").upsert(
         {
           user_id: user.id,
-          scope: "iata",
-          value: followPlace.iata_code,
-          months: [...followMonths].sort((a, b) => a - b),
+          scope: wishPlace.kind,
+          value: wishPlace.label,
+          country: wishPlace.country,
+          city: wishPlace.city,
+          metro_code: wishPlace.metro_code,
+          months: [...wishMonths].sort((a, b) => a - b),
         },
         { onConflict: "user_id,scope,value" },
       );
     }
 
-    // Anonymous home airport has now migrated into the account.
     try {
       localStorage.removeItem(HOME_AIRPORT_KEY);
     } catch {
@@ -137,28 +154,24 @@ export default function Onboarding() {
 
       <div className="mx-auto w-full max-w-xl px-5 py-10 space-y-8">
         <header className="space-y-2">
-          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
-            Let's set up your trove
-          </h1>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">Let's set up your trove</h1>
           <p className="text-sm text-muted-foreground">
             A couple of quick things and we'll tailor the gateways and guides we show you.
           </p>
         </header>
 
-        {/* Home airport */}
+        {/* Home city */}
         <section className="space-y-3">
           <div>
             <h2 className="text-base font-semibold text-foreground">Where do you usually fly from?</h2>
-            <p className="text-sm text-muted-foreground">It sharpens every gateway we show you.</p>
+            <p className="text-sm text-muted-foreground">
+              Pick your city — we'll include all of its airports.
+            </p>
           </div>
-          <DestinationAutocomplete
-            value={homeAirport}
-            onChange={setHomeAirport}
-            placeholder="Search your home airport…"
-          />
+          <PlaceAutocomplete value={home} onChange={setHome} mode="city" placeholder="Search your home city…" />
         </section>
 
-        {/* Travel interests */}
+        {/* Interests */}
         <section className="space-y-3">
           <div>
             <h2 className="text-base font-semibold text-foreground">What do you travel for?</h2>
@@ -168,41 +181,26 @@ export default function Onboarding() {
           </div>
           <div className="flex flex-wrap gap-2">
             {TRAVEL_INTERESTS.map((it) => (
-              <ToggleChip
-                key={it.value}
-                label={it.label}
-                selected={interests.has(it.value)}
-                onClick={() => setInterests((s) => toggle(s, it.value))}
-              />
+              <ToggleChip key={it.value} label={it.label} Icon={it.Icon} selected={interests.has(it.value)} onClick={() => toggleInterest(it.value)} />
             ))}
           </div>
         </section>
 
-        {/* Follow a place */}
+        {/* Wishlist */}
         <section className="space-y-3">
           <div>
-            <h2 className="text-base font-semibold text-foreground">Follow a place you love</h2>
+            <h2 className="text-base font-semibold text-foreground">Tell us destinations on your wishlist</h2>
             <p className="text-sm text-muted-foreground">
-              We'll tell you the moment we publish a new way in — and watch the months you'd travel.
+              A country or a city — we'll tell you when we publish a new way in, and watch the months you'd travel.
             </p>
           </div>
-          <DestinationAutocomplete
-            value={followPlace}
-            onChange={setFollowPlace}
-            placeholder="Search a city or airport…"
-          />
-          {followPlace && (
+          <PlaceAutocomplete value={wishPlace} onChange={setWishPlace} mode="place" placeholder="Search a country or city…" />
+          {wishPlace && (
             <div className="space-y-2">
               <p className="text-sm text-muted-foreground">When would you go?</p>
               <div className="flex flex-wrap gap-2">
                 {MONTHS.map((m) => (
-                  <ToggleChip
-                    key={m.value}
-                    size="sm"
-                    label={m.short}
-                    selected={followMonths.has(m.value)}
-                    onClick={() => setFollowMonths((s) => toggle(s, m.value))}
-                  />
+                  <ToggleChip key={m.value} size="sm" label={m.short} selected={wishMonths.has(m.value)} onClick={() => toggleMonth(m.value)} />
                 ))}
               </div>
             </div>
@@ -219,9 +217,7 @@ export default function Onboarding() {
               "Save and continue"
             )}
           </Button>
-          <span className="text-xs text-muted-foreground">
-            You can change any of this later in your account.
-          </span>
+          <span className="text-xs text-muted-foreground">You can change any of this later in your account.</span>
         </div>
       </div>
     </PublicLayout>

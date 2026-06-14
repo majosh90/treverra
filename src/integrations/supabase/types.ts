@@ -231,9 +231,9 @@ export type Database = {
         Relationships: []
       }
       profiles: {
-        Row: { created_at: string; display_name: string | null; email: string | null; home_airport_iata: string | null; id: string; onboarded_at: string | null; updated_at: string }
-        Insert: { created_at?: string; display_name?: string | null; email?: string | null; home_airport_iata?: string | null; id: string; onboarded_at?: string | null; updated_at?: string }
-        Update: { created_at?: string; display_name?: string | null; email?: string | null; home_airport_iata?: string | null; id?: string; onboarded_at?: string | null; updated_at?: string }
+        Row: { created_at: string; display_name: string | null; email: string | null; home_airport_iata: string | null; id: string; home_city: string | null; home_country: string | null; home_metro_code: string | null; onboarded_at: string | null; updated_at: string }
+        Insert: { created_at?: string; display_name?: string | null; email?: string | null; home_airport_iata?: string | null; id: string; home_city?: string | null; home_country?: string | null; home_metro_code?: string | null; onboarded_at?: string | null; updated_at?: string }
+        Update: { created_at?: string; display_name?: string | null; email?: string | null; home_airport_iata?: string | null; id?: string; home_city?: string | null; home_country?: string | null; home_metro_code?: string | null; onboarded_at?: string | null; updated_at?: string }
         Relationships: []
       }
       saved_destinations: {
@@ -261,9 +261,9 @@ export type Database = {
         Relationships: []
       }
       user_destination_interests: {
-        Row: { created_at: string; id: string; months: number[]; scope: string; user_id: string; value: string }
-        Insert: { created_at?: string; id?: string; months?: number[]; scope: string; user_id: string; value: string }
-        Update: { created_at?: string; id?: string; months?: number[]; scope?: string; user_id?: string; value?: string }
+        Row: { city: string | null; country: string | null; created_at: string; id: string; metro_code: string | null; months: number[]; scope: string; user_id: string; value: string }
+        Insert: { city?: string | null; country?: string | null; created_at?: string; id?: string; metro_code?: string | null; months?: number[]; scope: string; user_id: string; value: string }
+        Update: { city?: string | null; country?: string | null; created_at?: string; id?: string; metro_code?: string | null; months?: number[]; scope?: string; user_id?: string; value?: string }
         Relationships: []
       }
       user_email_preferences: {

@@ -1,21 +1,33 @@
+import {
+  Mountain, Wine, Landmark, Palette, Utensils, Users, Building2, Music,
+  Waves, Compass, PartyPopper, ShoppingBag, Flower2, Camera, Car,
+  type LucideIcon,
+} from "lucide-react";
+
 // Travel-interest personas (Phase B) — feeds the future gateway recommendation engine.
-// Values are stored in public.user_travel_interests.interest.
+// Stored in public.user_travel_interests.interest (the `value`).
 export interface TravelInterest {
   value: string;
   label: string;
+  Icon: LucideIcon;
 }
 
 export const TRAVEL_INTERESTS: TravelInterest[] = [
-  { value: "outdoor", label: "Outdoor & nature" },
-  { value: "wine", label: "Wine & vineyards" },
-  { value: "history", label: "History & heritage" },
-  { value: "art", label: "Art & museums" },
-  { value: "culinary", label: "Food & culinary" },
-  { value: "cultural", label: "Culture & local life" },
-  { value: "architecture", label: "Architecture & design" },
-  { value: "nightlife", label: "Nightlife & music" },
-  { value: "beaches", label: "Beaches & coast" },
-  { value: "adventure", label: "Adventure & sport" },
+  { value: "outdoor", label: "Outdoor & nature", Icon: Mountain },
+  { value: "wine", label: "Wine & vineyards", Icon: Wine },
+  { value: "history", label: "History & heritage", Icon: Landmark },
+  { value: "art", label: "Art & museums", Icon: Palette },
+  { value: "culinary", label: "Food & culinary", Icon: Utensils },
+  { value: "cultural", label: "Culture & local life", Icon: Users },
+  { value: "architecture", label: "Architecture & design", Icon: Building2 },
+  { value: "nightlife", label: "Nightlife & music", Icon: Music },
+  { value: "beaches", label: "Beaches & coast", Icon: Waves },
+  { value: "adventure", label: "Adventure & sport", Icon: Compass },
+  { value: "festivals", label: "Festivals & events", Icon: PartyPopper },
+  { value: "markets", label: "Markets & shopping", Icon: ShoppingBag },
+  { value: "wellness", label: "Wellness & spa", Icon: Flower2 },
+  { value: "photography", label: "Photography", Icon: Camera },
+  { value: "roadtrips", label: "Road trips & scenic drives", Icon: Car },
 ];
 
 export const MONTHS: { value: number; label: string; short: string }[] = [

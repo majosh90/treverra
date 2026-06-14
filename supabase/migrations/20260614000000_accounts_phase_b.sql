@@ -16,3 +16,16 @@ on conflict (user_id, flow) do nothing;
 insert into public.user_email_preferences (user_id, flow, enabled, frequency)
 select u.id, 'newsletter', false, null from auth.users u
 on conflict (user_id, flow) do nothing;
+
+-- Refinement: city-level home origin + country/city wishlist entries.
+alter table public.profiles add column if not exists home_city text;
+alter table public.profiles add column if not exists home_country text;
+alter table public.profiles add column if not exists home_metro_code text;
+
+alter table public.user_destination_interests add column if not exists city text;
+alter table public.user_destination_interests add column if not exists country text;
+alter table public.user_destination_interests add column if not exists metro_code text;
+
+alter table public.user_destination_interests drop constraint if exists user_destination_interests_scope_check;
+alter table public.user_destination_interests add constraint user_destination_interests_scope_check
+  check (scope in ('country','city','metro','iata'));
