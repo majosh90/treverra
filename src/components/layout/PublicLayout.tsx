@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { TreverraLockup } from "@/components/brand/TreverraLockup";
 import { useAuth } from "@/contexts/AuthContext";
+import { isAccountsEnabled } from "@/lib/featureFlags";
 import { cn } from "@/lib/utils";
 
 export function PublicLayout({ children }: { children: ReactNode }) {
@@ -29,7 +30,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             <NavLink to="/blog" className={navLinkClass}>
               Blog
             </NavLink>
-            {!isLoading && (session ? (
+            {isAccountsEnabled() && !isLoading && (session ? (
               <NavLink to="/account" className={navLinkClass}>
                 Account
               </NavLink>
