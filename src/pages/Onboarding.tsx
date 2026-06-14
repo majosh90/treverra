@@ -77,8 +77,10 @@ export default function Onboarding() {
 
     const { error: profileErr } = await supabase
       .from("profiles")
-      .update({ home_airport_iata: homeAirport.iata_code, onboarded_at: new Date().toISOString() })
-      .eq("id", user.id);
+      .upsert(
+        { id: user.id, home_airport_iata: homeAirport.iata_code, onboarded_at: new Date().toISOString() },
+        { onConflict: "id" },
+      );
     if (profileErr) {
       setSaving(false);
       toast({ variant: "destructive", title: "Couldn't save your profile", description: profileErr.message });
