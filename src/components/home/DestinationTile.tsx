@@ -6,6 +6,7 @@ import type { PricedDestinationCard } from "@/lib/posts/priceCards";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { isAccountsEnabled } from "@/lib/featureFlags";
 import { cn } from "@/lib/utils";
 
 export function DestinationTile({ card }: { card: PricedDestinationCard }) {
@@ -71,7 +72,7 @@ export function DestinationTile({ card }: { card: PricedDestinationCard }) {
               </div>
             )}
           </AspectRatio>
-          {canFavorite && (
+          {canFavorite && isAccountsEnabled() && (
             <button
               type="button"
               onClick={onFavorite}

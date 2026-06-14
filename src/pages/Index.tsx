@@ -4,7 +4,7 @@ import { Bookmark, BookmarkCheck, Loader2 } from "lucide-react";
 import { SearchForm, type SearchParams } from "@/components/SearchForm";
 import { SearchResults } from "@/components/SearchResults";
 import { GatewayResults } from "@/components/GatewayResults";
-import { isGatewaySearchEnabled } from "@/lib/featureFlags";
+import { isGatewaySearchEnabled, isAccountsEnabled } from "@/lib/featureFlags";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { FromTheTrove } from "@/components/home/FromTheTrove";
 import { HowItWorks } from "@/components/home/HowItWorks";
@@ -94,6 +94,7 @@ const Index = () => {
         <SearchForm onSearch={handleSearch} />
         {isSearching && (
           <>
+            {isAccountsEnabled() && (
             <div className="mt-4 flex justify-end">
               <Button
                 variant="outline"
@@ -112,6 +113,7 @@ const Index = () => {
                 {saveState === "saved" ? "Saved" : "Save this search"}
               </Button>
             </div>
+            )}
             <div className="mt-6">
               {isGatewaySearchEnabled() ? (
                 <GatewayResults searchParams={searchParams!} />
