@@ -162,6 +162,9 @@ export interface SearchParams {
   trip_type: TripType;
   date_start?: string;
   date_end?: string;
+  date_mode?: "flexible" | "range";
+  target_date?: string;
+  flexibility?: number;
   origin_region?: string;
   home_airport?: AirportSelection;
 }
@@ -274,9 +277,13 @@ export function SearchForm({ onSearch }: SearchFormProps) {
       const end = addDays(data.targetDate, data.flexibility);
       params.date_start = format(start, "yyyy-MM-dd");
       params.date_end = format(end, "yyyy-MM-dd");
+      params.date_mode = "flexible";
+      params.target_date = format(data.targetDate, "yyyy-MM-dd");
+      params.flexibility = data.flexibility;
     } else if (data.dateMode === "range" && data.rangeStart && data.rangeEnd) {
       params.date_start = format(data.rangeStart, "yyyy-MM-dd");
       params.date_end = format(data.rangeEnd, "yyyy-MM-dd");
+      params.date_mode = "range";
     }
 
     if (

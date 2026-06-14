@@ -11,6 +11,9 @@ export interface SavedSearchInput {
   destination_iata: string;
   date_start: string | null;
   date_end: string | null;
+  date_mode: string | null;
+  target_date: string | null;
+  flex_days: number | null;
   trip_type: string;
 }
 
@@ -23,6 +26,9 @@ export function paramsToSavedSearch(params: SearchParams): SavedSearchInput {
     destination_iata: params.destination.iata_code,
     date_start: params.date_start ?? null,
     date_end: params.date_end ?? null,
+    date_mode: params.date_mode ?? null,
+    target_date: params.target_date ?? null,
+    flex_days: params.flexibility ?? null,
     trip_type: params.trip_type,
   };
 }
@@ -84,6 +90,9 @@ export interface RouteSaveInput {
   gateway_iata: string;
   date_start: string | null;
   date_end: string | null;
+  date_mode: string | null;
+  target_date: string | null;
+  flex_days: number | null;
   trip_type: string;
   last_seen_price: number | null;
 }

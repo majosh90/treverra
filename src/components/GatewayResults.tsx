@@ -326,6 +326,9 @@ function GatewayItinerary({
       gateway_iata: route.gateway_iata,
       date_start: searchParams.date_start ?? null,
       date_end: searchParams.date_end ?? null,
+      date_mode: searchParams.date_mode ?? null,
+      target_date: searchParams.target_date ?? null,
+      flex_days: searchParams.flexibility ?? null,
       trip_type: searchParams.trip_type,
       last_seen_price: route.total,
     };
