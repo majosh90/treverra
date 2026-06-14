@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Loader2, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -10,6 +10,7 @@ import { PlaceAutocomplete, type PlaceSelection } from "@/components/PlaceAutoco
 import { ToggleChip } from "@/components/accounts/ToggleChip";
 import { useToast } from "@/hooks/use-toast";
 import { TRAVEL_INTERESTS, MONTHS, monthShort } from "@/lib/accounts/interests";
+import { migrateAnonSavedSearches } from "@/lib/accounts/savedSearches";
 import { SITE_NAME } from "@/lib/seo/constants";
 
 interface WishRow {
@@ -17,6 +18,13 @@ interface WishRow {
   label: string;
   months: number[];
   kind: string;
+}
+interface SavedSearchRow {
+  id: string;
+  label: string | null;
+  destination_iata: string | null;
+  date_start: string | null;
+  date_end: string | null;
 }
 
 function SectionCard({ title, blurb }: { title: string; blurb: string }) {
@@ -41,6 +49,7 @@ export default function Account() {
   const [homeLabel, setHomeLabel] = useState<string | null>(null);
   const [interests, setInterests] = useState<Set<string>>(new Set());
   const [wishes, setWishes] = useState<WishRow[]>([]);
+  const [searches, setSearches] = useState<SavedSearchRow[]>([]);
 
   const [newPlace, setNewPlace] = useState<PlaceSelection | null>(null);
   const [newMonths, setNewMonths] = useState<Set<number>>(new Set());
@@ -53,14 +62,16 @@ export default function Account() {
       .eq("user_id", userId)
       .in("scope", ["country", "city"])
       .order("created_at", { ascending: true });
-    setWishes(
-      (data ?? []).map((r) => ({
-        id: r.id,
-        label: r.value,
-        months: (r.months ?? []) as number[],
-        kind: r.scope,
-      })),
-    );
+    setWishes((data ?? []).map((r) => ({ id: r.id, label: r.value, months: (r.months ?? []) as number[], kind: r.scope })));
+  }, []);
+
+  const loadSearches = useCallback(async (userId: string) => {
+    const { data } = await supabase
+      .from("saved_searches")
+      .select("id, label, destination_iata, date_start, date_end")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+    setSearches((data ?? []) as SavedSearchRow[]);
   }, []);
 
   useEffect(() => {
@@ -84,12 +95,15 @@ export default function Account() {
       setInterests(new Set((ti ?? []).map((r) => r.interest)));
 
       await loadWishes(user.id);
+      // Bring any searches saved while signed-out into the account, then load.
+      await migrateAnonSavedSearches(user.id);
+      await loadSearches(user.id);
       setLoading(false);
     })();
     return () => {
       ignore = true;
     };
-  }, [user, navigate, loadWishes]);
+  }, [user, navigate, loadWishes, loadSearches]);
 
   const toggleInterest = async (value: string) => {
     if (!user) return;
@@ -111,6 +125,12 @@ export default function Account() {
     if (!user) return;
     setWishes((w) => w.filter((row) => row.id !== id));
     await supabase.from("user_destination_interests").delete().eq("id", id);
+  };
+
+  const removeSearch = async (id: string) => {
+    if (!user) return;
+    setSearches((s) => s.filter((row) => row.id !== id));
+    await supabase.from("saved_searches").delete().eq("id", id);
   };
 
   const toggleMonth = (val: number) =>
@@ -233,7 +253,42 @@ export default function Account() {
               </div>
             </div>
 
-            <SectionCard title="Saved searches" blurb="Keep a search and pick up right where you left off, on any device." />
+            {/* Saved searches */}
+            <div className="rounded-lg border border-border bg-card p-5 space-y-4">
+              <div>
+                <h2 className="text-base font-semibold text-foreground">Saved searches</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Pick up right where you left off.</p>
+              </div>
+              {searches.length > 0 ? (
+                <ul className="space-y-2">
+                  {searches.map((s) => (
+                    <li key={s.id} className="flex items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground">{s.label ?? s.destination_iata}</p>
+                        {(s.date_start || s.date_end) && (
+                          <p className="text-xs text-muted-foreground">
+                            {[s.date_start, s.date_end].filter(Boolean).join(" → ")}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {s.destination_iata && (
+                          <Button asChild variant="ghost" size="sm">
+                            <Link to={`/?destination=${s.destination_iata}`}>Run</Link>
+                          </Button>
+                        )}
+                        <Button variant="ghost" size="icon" aria-label="Remove saved search" onClick={() => void removeSearch(s.id)}>
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">No saved searches yet — save one from the search page.</p>
+              )}
+            </div>
+
             <SectionCard title="Email preferences" blurb="Choose what lands in your inbox — starting with the weekly roundup of new guides." />
           </div>
         )}
