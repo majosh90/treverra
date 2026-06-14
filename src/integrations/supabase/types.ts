@@ -243,9 +243,9 @@ export type Database = {
         Relationships: []
       }
       saved_searches: {
-        Row: { alert_enabled: boolean; created_at: string; date_end: string | null; date_start: string | null; destination_iata: string | null; id: string; label: string | null; last_seen_price: number | null; origin_tier: string | null; origin_value: string | null; stay_nights: number | null; trip_type: string | null; user_id: string }
-        Insert: { alert_enabled?: boolean; created_at?: string; date_end?: string | null; date_start?: string | null; destination_iata?: string | null; id?: string; label?: string | null; last_seen_price?: number | null; origin_tier?: string | null; origin_value?: string | null; stay_nights?: number | null; trip_type?: string | null; user_id: string }
-        Update: { alert_enabled?: boolean; created_at?: string; date_end?: string | null; date_start?: string | null; destination_iata?: string | null; id?: string; label?: string | null; last_seen_price?: number | null; origin_tier?: string | null; origin_value?: string | null; stay_nights?: number | null; trip_type?: string | null; user_id?: string }
+        Row: { alert_enabled: boolean; created_at: string; date_end: string | null; date_start: string | null; destination_iata: string | null; gateway_iata: string | null; id: string; label: string | null; last_seen_price: number | null; origin_tier: string | null; origin_value: string | null; stay_nights: number | null; trip_type: string | null; user_id: string }
+        Insert: { alert_enabled?: boolean; created_at?: string; date_end?: string | null; date_start?: string | null; destination_iata?: string | null; gateway_iata?: string | null; id?: string; label?: string | null; last_seen_price?: number | null; origin_tier?: string | null; origin_value?: string | null; stay_nights?: number | null; trip_type?: string | null; user_id: string }
+        Update: { alert_enabled?: boolean; created_at?: string; date_end?: string | null; date_start?: string | null; destination_iata?: string | null; gateway_iata?: string | null; id?: string; label?: string | null; last_seen_price?: number | null; origin_tier?: string | null; origin_value?: string | null; stay_nights?: number | null; trip_type?: string | null; user_id?: string }
         Relationships: []
       }
       search_events: {

@@ -68,3 +68,26 @@ export async function migrateAnonSavedSearches(userId: string): Promise<number> 
   }
   return 0;
 }
+
+// --- Phase C: saved gateways (saved_destinations) + saved routes (saved_searches + gateway_iata) ---
+export async function saveGatewayForUser(userId: string, gatewayIata: string) {
+  return supabase
+    .from("saved_destinations")
+    .upsert({ user_id: userId, destination_iata: gatewayIata }, { onConflict: "user_id,destination_iata" });
+}
+
+export interface RouteSaveInput {
+  label: string;
+  origin_tier: string | null;
+  origin_value: string | null;
+  destination_iata: string;
+  gateway_iata: string;
+  date_start: string | null;
+  date_end: string | null;
+  trip_type: string;
+  last_seen_price: number | null;
+}
+
+export async function saveRouteForUser(userId: string, input: RouteSaveInput) {
+  return supabase.from("saved_searches").insert({ user_id: userId, ...input });
+}

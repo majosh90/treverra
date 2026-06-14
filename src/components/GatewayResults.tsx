@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
 import {
   PlaneTakeoff, Plane, Moon, ExternalLink, ArrowLeft, Loader2, ChevronRight, Minus, Plus,
+  Bookmark, BookmarkCheck,
 } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -13,8 +14,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { SearchParams } from "@/components/SearchForm";
 import { usePostsByDestination, type PostLinkData } from "@/hooks/usePostsByDestination";
 import { PostLink } from "@/components/search/PostLink";
+import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
+import { isAccountsEnabled } from "@/lib/featureFlags";
+import { originOf } from "@/lib/analytics";
+import { saveGatewayForUser, saveRouteForUser, type RouteSaveInput } from "@/lib/accounts/savedSearches";
 
-// Shape returned by the search-gateways edge function (Build 3.2).
 interface GatewayRoute {
   gateway_iata: string;
   gateway_city: string | null;
@@ -41,7 +46,6 @@ interface OriginFilter { tier: string; value: string; }
 
 function deriveOriginFilter(p: SearchParams): OriginFilter {
   if (p.home_airport) return { tier: "airport", value: p.home_airport.iata_code };
-  // v1 stand-in for the deferred IP geo-default: assume North America when none chosen.
   return { tier: "region", value: p.origin_region ?? "north_america" };
 }
 
@@ -63,7 +67,7 @@ export function GatewayResults({ searchParams }: { searchParams: SearchParams })
   const originFilter = useMemo(() => deriveOriginFilter(searchParams), [searchParams]);
   const { data: postsByIata } = usePostsByDestination();
   const [routes, setRoutes] = useState<GatewayRoute[]>([]);
-  const [baseline, setBaseline] = useState<number | null>(null);
+  const [, setBaseline] = useState<number | null>(null);
   const [phase, setPhase] = useState<"loading" | "streaming" | "done" | "error">("loading");
   const [pendingLive, setPendingLive] = useState(0);
   const [selected, setSelected] = useState<GatewayRoute | null>(null);
@@ -123,7 +127,7 @@ export function GatewayResults({ searchParams }: { searchParams: SearchParams })
       </Alert>
     );
   }
-  // Re-price one route's leg-2 for a chosen stay length (Step-2 control, live mode).
+
   async function repriceRoute(gatewayIata: string, stayNights: number): Promise<GatewayRoute | null> {
     const body = {
       destination: searchParams.destination.iata_code,
@@ -143,6 +147,7 @@ export function GatewayResults({ searchParams }: { searchParams: SearchParams })
       <GatewayItinerary
         route={selected}
         destCity={destCity}
+        searchParams={searchParams}
         posts={postsByIata?.get(selected.gateway_iata)}
         reprice={repriceRoute}
         onBack={() => setSelected(null)}
@@ -208,10 +213,33 @@ function GatewayRouteCard({
   route, destCity, onSelect,
 }: { route: GatewayRoute; destCity: string; onSelect: () => void }) {
   const city = route.gateway_city ?? route.gateway_iata;
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const onBookmark = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (busy) return;
+    if (!user) {
+      toast({ title: "Sign in to save", description: "Save gateways you like to your account." });
+      return;
+    }
+    setBusy(true);
+    const { error } = await saveGatewayForUser(user.id, route.gateway_iata);
+    setBusy(false);
+    if (error) {
+      toast({ variant: "destructive", title: "Couldn't save", description: error.message });
+      return;
+    }
+    setSaved(true);
+    toast({ title: "Gateway saved", description: `${city} added to your saved gateways.` });
+  };
+
   return (
     <Card className="w-full cursor-pointer border-border transition-shadow hover:shadow-md" onClick={onSelect}>
       <CardContent className="flex flex-col gap-2 p-4">
-        {/* Hook + path + total */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -221,10 +249,23 @@ function GatewayRouteCard({
               {route.leg1_origin} → {city} → {destCity}
             </h3>
           </div>
-          <span className="shrink-0 text-lg font-semibold text-foreground">${route.total}</span>
+          <div className="flex shrink-0 items-center gap-2">
+            {isAccountsEnabled() && (
+              <button
+                type="button"
+                onClick={onBookmark}
+                disabled={busy}
+                aria-label={saved ? `${city} saved` : `Save ${city} gateway`}
+                aria-pressed={saved}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                {saved ? <BookmarkCheck className="h-4 w-4 text-primary" /> : <Bookmark className="h-4 w-4" />}
+              </button>
+            )}
+            <span className="text-lg font-semibold text-foreground">${route.total}</span>
+          </div>
         </div>
 
-        {/* Legs stacked: leg 2 below leg 1, dates aligned */}
         <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <PlaneTakeoff className="h-3.5 w-3.5 shrink-0" />
@@ -236,7 +277,6 @@ function GatewayRouteCard({
           </span>
         </div>
 
-        {/* view + savings chip bottom-right */}
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center text-xs text-primary">view itinerary <ChevronRight className="h-3 w-3" /></span>
           <SavingsChip cmp={route.direct_compare} gatewayCity={city} />
@@ -250,10 +290,11 @@ const STAY_MIN = 2;
 const STAY_MAX = 7;
 
 function GatewayItinerary({
-  route: initialRoute, destCity, posts, reprice, onBack,
+  route: initialRoute, destCity, searchParams, posts, reprice, onBack,
 }: {
   route: GatewayRoute;
   destCity: string;
+  searchParams: SearchParams;
   posts?: PostLinkData[];
   reprice: (gatewayIata: string, stayNights: number) => Promise<GatewayRoute | null>;
   onBack: () => void;
@@ -265,7 +306,39 @@ function GatewayItinerary({
   const firstRender = useRef(true);
   const city = route.gateway_city ?? route.gateway_iata;
 
-  // Re-price leg-2 when the stay length changes (debounced; skip initial render).
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [routeSaveState, setRouteSaveState] = useState<"idle" | "saving" | "saved">("idle");
+
+  const onSaveRoute = async () => {
+    if (routeSaveState !== "idle") return;
+    if (!user) {
+      toast({ title: "Sign in to save", description: "Save this route to your account." });
+      return;
+    }
+    setRouteSaveState("saving");
+    const o = originOf(searchParams);
+    const input: RouteSaveInput = {
+      label: `${route.leg1_origin} → ${city} → ${destCity}`,
+      origin_tier: o.tier,
+      origin_value: o.value,
+      destination_iata: searchParams.destination.iata_code,
+      gateway_iata: route.gateway_iata,
+      date_start: searchParams.date_start ?? null,
+      date_end: searchParams.date_end ?? null,
+      trip_type: searchParams.trip_type,
+      last_seen_price: route.total,
+    };
+    const { error } = await saveRouteForUser(user.id, input);
+    if (error) {
+      setRouteSaveState("idle");
+      toast({ variant: "destructive", title: "Couldn't save", description: error.message });
+      return;
+    }
+    setRouteSaveState("saved");
+    toast({ title: "Route saved", description: "Find it anytime in your account." });
+  };
+
   useEffect(() => {
     if (firstRender.current) { firstRender.current = false; return; }
     let cancelled = false;
@@ -287,9 +360,23 @@ function GatewayItinerary({
       <button onClick={onBack} className="flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> back to routes
       </button>
-      <div>
-        <h2 className="text-lg font-medium text-foreground">{route.leg1_origin} → {city} → {destCity}</h2>
-        <p className="text-sm text-muted-foreground">Two tickets, one adventure — book each leg below.</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-medium text-foreground">{route.leg1_origin} → {city} → {destCity}</h2>
+          <p className="text-sm text-muted-foreground">Two tickets, one adventure — book each leg below.</p>
+        </div>
+        {isAccountsEnabled() && (
+          <Button variant="outline" size="sm" className="shrink-0 gap-1.5" onClick={() => void onSaveRoute()} disabled={routeSaveState !== "idle"}>
+            {routeSaveState === "saving" ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : routeSaveState === "saved" ? (
+              <BookmarkCheck className="h-4 w-4" />
+            ) : (
+              <Bookmark className="h-4 w-4" />
+            )}
+            {routeSaveState === "saved" ? "Saved" : "Save route"}
+          </Button>
+        )}
       </div>
 
       <Card>
@@ -310,7 +397,6 @@ function GatewayItinerary({
             </div>
           </div>
 
-          {/* Stay control — adjusts the onward (leg-2) date and re-prices live */}
           <div className="flex items-center justify-center gap-3 border-t py-2.5">
             <Button type="button" variant="outline" size="icon" className="h-8 w-8"
               disabled={stay <= STAY_MIN || repricing}

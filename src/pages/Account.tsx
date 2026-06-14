@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { PlaceAutocomplete, type PlaceSelection } from "@/components/PlaceAutocomplete";
 import { ToggleChip } from "@/components/accounts/ToggleChip";
 import { useToast } from "@/hooks/use-toast";
@@ -13,31 +14,17 @@ import { TRAVEL_INTERESTS, MONTHS, monthShort } from "@/lib/accounts/interests";
 import { migrateAnonSavedSearches } from "@/lib/accounts/savedSearches";
 import { SITE_NAME } from "@/lib/seo/constants";
 
-interface WishRow {
-  id: string;
-  label: string;
-  months: number[];
-  kind: string;
-}
+interface WishRow { id: string; label: string; months: number[]; kind: string; }
 interface SavedSearchRow {
   id: string;
   label: string | null;
   destination_iata: string | null;
+  gateway_iata: string | null;
   date_start: string | null;
   date_end: string | null;
+  alert_enabled: boolean;
 }
-
-function SectionCard({ title, blurb }: { title: string; blurb: string }) {
-  return (
-    <div className="rounded-lg border border-border bg-card p-5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold text-foreground">{title}</h2>
-        <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Coming soon</span>
-      </div>
-      <p className="mt-2 text-sm text-muted-foreground">{blurb}</p>
-    </div>
-  );
-}
+interface SavedGatewayRow { id: string; label: string; alert_enabled: boolean; }
 
 export default function Account() {
   const { user, signOut } = useAuth();
@@ -50,6 +37,7 @@ export default function Account() {
   const [interests, setInterests] = useState<Set<string>>(new Set());
   const [wishes, setWishes] = useState<WishRow[]>([]);
   const [searches, setSearches] = useState<SavedSearchRow[]>([]);
+  const [gateways, setGateways] = useState<SavedGatewayRow[]>([]);
 
   const [newPlace, setNewPlace] = useState<PlaceSelection | null>(null);
   const [newMonths, setNewMonths] = useState<Set<number>>(new Set());
@@ -68,10 +56,26 @@ export default function Account() {
   const loadSearches = useCallback(async (userId: string) => {
     const { data } = await supabase
       .from("saved_searches")
-      .select("id, label, destination_iata, date_start, date_end")
+      .select("id, label, destination_iata, gateway_iata, date_start, date_end, alert_enabled")
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
     setSearches((data ?? []) as SavedSearchRow[]);
+  }, []);
+
+  const loadGateways = useCallback(async (userId: string) => {
+    const { data } = await supabase
+      .from("saved_destinations")
+      .select("id, destination_iata, alert_enabled")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+    const rows = data ?? [];
+    const codes = [...new Set(rows.map((r) => r.destination_iata))];
+    const labels = new Map<string, string>();
+    if (codes.length > 0) {
+      const { data: airports } = await supabase.from("airports").select("iata_code, city").in("iata_code", codes);
+      for (const a of airports ?? []) labels.set(a.iata_code, `${a.city} (${a.iata_code})`);
+    }
+    setGateways(rows.map((r) => ({ id: r.id, label: labels.get(r.destination_iata) ?? r.destination_iata, alert_enabled: r.alert_enabled })));
   }, []);
 
   useEffect(() => {
@@ -95,15 +99,13 @@ export default function Account() {
       setInterests(new Set((ti ?? []).map((r) => r.interest)));
 
       await loadWishes(user.id);
-      // Bring any searches saved while signed-out into the account, then load.
       await migrateAnonSavedSearches(user.id);
       await loadSearches(user.id);
+      await loadGateways(user.id);
       setLoading(false);
     })();
-    return () => {
-      ignore = true;
-    };
-  }, [user, navigate, loadWishes, loadSearches]);
+    return () => { ignore = true; };
+  }, [user, navigate, loadWishes, loadSearches, loadGateways]);
 
   const toggleInterest = async (value: string) => {
     if (!user) return;
@@ -115,9 +117,7 @@ export default function Account() {
     if (has) {
       await supabase.from("user_travel_interests").delete().eq("user_id", user.id).eq("interest", value);
     } else {
-      await supabase
-        .from("user_travel_interests")
-        .upsert({ user_id: user.id, interest: value }, { onConflict: "user_id,interest", ignoreDuplicates: true });
+      await supabase.from("user_travel_interests").upsert({ user_id: user.id, interest: value }, { onConflict: "user_id,interest", ignoreDuplicates: true });
     }
   };
 
@@ -128,9 +128,21 @@ export default function Account() {
   };
 
   const removeSearch = async (id: string) => {
-    if (!user) return;
     setSearches((s) => s.filter((row) => row.id !== id));
     await supabase.from("saved_searches").delete().eq("id", id);
+  };
+  const toggleSearchAlert = async (id: string, enabled: boolean) => {
+    setSearches((s) => s.map((row) => (row.id === id ? { ...row, alert_enabled: enabled } : row)));
+    await supabase.from("saved_searches").update({ alert_enabled: enabled }).eq("id", id);
+  };
+
+  const removeGateway = async (id: string) => {
+    setGateways((g) => g.filter((row) => row.id !== id));
+    await supabase.from("saved_destinations").delete().eq("id", id);
+  };
+  const toggleGatewayAlert = async (id: string, enabled: boolean) => {
+    setGateways((g) => g.map((row) => (row.id === id ? { ...row, alert_enabled: enabled } : row)));
+    await supabase.from("saved_destinations").update({ alert_enabled: enabled }).eq("id", id);
   };
 
   const toggleMonth = (val: number) =>
@@ -216,7 +228,6 @@ export default function Account() {
                 <h2 className="text-base font-semibold text-foreground">Your wishlist</h2>
                 <p className="mt-1 text-sm text-muted-foreground">Countries and cities you want to go — we'll flag new guides for them.</p>
               </div>
-
               {wishes.length > 0 ? (
                 <ul className="space-y-2">
                   {wishes.map((w) => (
@@ -234,7 +245,6 @@ export default function Account() {
               ) : (
                 <p className="text-sm text-muted-foreground">Your wishlist is empty.</p>
               )}
-
               <div className="space-y-3 border-t border-border pt-4">
                 <p className="text-sm font-medium text-foreground">Add to your wishlist</p>
                 <PlaceAutocomplete value={newPlace} onChange={setNewPlace} mode="place" placeholder="Search a country or city…" />
@@ -253,11 +263,39 @@ export default function Account() {
               </div>
             </div>
 
-            {/* Saved searches */}
-            <div className="rounded-lg border border-border bg-card p-5 space-y-4">
+            {/* Saved gateways */}
+            <div className="rounded-lg border border-border bg-card p-5 space-y-3">
               <div>
-                <h2 className="text-base font-semibold text-foreground">Saved searches</h2>
-                <p className="mt-1 text-sm text-muted-foreground">Pick up right where you left off.</p>
+                <h2 className="text-base font-semibold text-foreground">Saved gateways</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Gateway cities you've bookmarked. Toggle alerts for lower prices or new routes.</p>
+              </div>
+              {gateways.length > 0 ? (
+                <ul className="space-y-2">
+                  {gateways.map((g) => (
+                    <li key={g.id} className="flex items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2">
+                      <p className="min-w-0 truncate text-sm font-medium text-foreground">{g.label}</p>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Switch checked={g.alert_enabled} onCheckedChange={(v) => void toggleGatewayAlert(g.id, v)} aria-label="Alerts" />
+                          Alerts
+                        </label>
+                        <Button variant="ghost" size="icon" aria-label={`Remove ${g.label}`} onClick={() => void removeGateway(g.id)}>
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">No saved gateways yet — bookmark one from your search results.</p>
+              )}
+            </div>
+
+            {/* Saved searches & routes */}
+            <div className="rounded-lg border border-border bg-card p-5 space-y-3">
+              <div>
+                <h2 className="text-base font-semibold text-foreground">Saved searches &amp; routes</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Pick up where you left off. Toggle alerts for lower prices or new routes.</p>
               </div>
               {searches.length > 0 ? (
                 <ul className="space-y-2">
@@ -265,19 +303,22 @@ export default function Account() {
                     <li key={s.id} className="flex items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium text-foreground">{s.label ?? s.destination_iata}</p>
-                        {(s.date_start || s.date_end) && (
-                          <p className="text-xs text-muted-foreground">
-                            {[s.date_start, s.date_end].filter(Boolean).join(" → ")}
-                          </p>
-                        )}
+                        <p className="text-xs text-muted-foreground">
+                          {s.gateway_iata ? "Route" : "Search"}
+                          {(s.date_start || s.date_end) ? ` · ${[s.date_start, s.date_end].filter(Boolean).join(" → ")}` : ""}
+                        </p>
                       </div>
-                      <div className="flex items-center gap-1">
+                      <div className="flex shrink-0 items-center gap-2">
+                        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <Switch checked={s.alert_enabled} onCheckedChange={(v) => void toggleSearchAlert(s.id, v)} aria-label="Alerts" />
+                          Alerts
+                        </label>
                         {s.destination_iata && (
                           <Button asChild variant="ghost" size="sm">
                             <Link to={`/?destination=${s.destination_iata}`}>Run</Link>
                           </Button>
                         )}
-                        <Button variant="ghost" size="icon" aria-label="Remove saved search" onClick={() => void removeSearch(s.id)}>
+                        <Button variant="ghost" size="icon" aria-label="Remove" onClick={() => void removeSearch(s.id)}>
                           <X className="h-4 w-4" />
                         </Button>
                       </div>
@@ -287,9 +328,8 @@ export default function Account() {
               ) : (
                 <p className="text-sm text-muted-foreground">No saved searches yet — save one from the search page.</p>
               )}
+              <p className="text-xs text-muted-foreground">We'll start sending alerts once notifications go live.</p>
             </div>
-
-            <SectionCard title="Email preferences" blurb="Choose what lands in your inbox — starting with the weekly roundup of new guides." />
           </div>
         )}
 
