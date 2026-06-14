@@ -14,6 +14,7 @@ import Index from "./pages/Index.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import SignIn from "./pages/SignIn.tsx";
 import Account from "./pages/Account.tsx";
+import Onboarding from "./pages/Onboarding.tsx";
 import AdminLogin from "./pages/admin/AdminLogin.tsx";
 import AdminPostsList from "./pages/admin/AdminPostsList.tsx";
 import AdminPostEdit from "./pages/admin/AdminPostEdit.tsx";
@@ -50,6 +51,7 @@ const router = createBrowserRouter([
       { path: "/confirm", element: <Confirm /> },
       { path: "/signin", element: <SignIn /> },
       { path: "/account", element: authed(<Account />) },
+      { path: "/onboarding", element: authed(<Onboarding />) },
       { path: "/admin/login", element: <AdminLogin /> },
       { path: "/admin", element: gated(<Navigate to="/admin/posts" replace />) },
       { path: "/admin/posts", element: gated(<AdminPostsList />) },

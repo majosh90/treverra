@@ -231,9 +231,9 @@ export type Database = {
         Relationships: []
       }
       profiles: {
-        Row: { created_at: string; display_name: string | null; email: string | null; home_airport_iata: string | null; id: string; updated_at: string }
-        Insert: { created_at?: string; display_name?: string | null; email?: string | null; home_airport_iata?: string | null; id: string; updated_at?: string }
-        Update: { created_at?: string; display_name?: string | null; email?: string | null; home_airport_iata?: string | null; id?: string; updated_at?: string }
+        Row: { created_at: string; display_name: string | null; email: string | null; home_airport_iata: string | null; id: string; onboarded_at: string | null; updated_at: string }
+        Insert: { created_at?: string; display_name?: string | null; email?: string | null; home_airport_iata?: string | null; id: string; onboarded_at?: string | null; updated_at?: string }
+        Update: { created_at?: string; display_name?: string | null; email?: string | null; home_airport_iata?: string | null; id?: string; onboarded_at?: string | null; updated_at?: string }
         Relationships: []
       }
       saved_destinations: {
