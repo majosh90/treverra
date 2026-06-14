@@ -35,6 +35,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             <nav className="flex items-center gap-1">
               <AdminNavLink to="/admin/posts" label="Posts" />
               <AdminNavLink to="/admin/calendar" label="Calendar" />
+              <AdminNavLink to="/admin/demand" label="Demand" />
             </nav>
           </div>
           <div className="flex items-center gap-3">

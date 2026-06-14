@@ -298,6 +298,11 @@ export type Database = {
         }[]
       }
       is_admin: { Args: never; Returns: boolean }
+      demand_searched_destinations: { Args: never; Returns: { destination_iata: string; searches: number; cached: boolean }[] }
+      demand_wishlist: { Args: never; Returns: { scope: string; value: string; followers: number }[] }
+      demand_months: { Args: never; Returns: { month: number; n: number }[] }
+      demand_saved_gateways: { Args: never; Returns: { gateway_iata: string; saves: number }[] }
+      demand_saved_routes: { Args: never; Returns: { gateway_iata: string; destination_iata: string; n: number }[] }
       origin_gateway_fares: {
         Args: {
           p_date_end?: string

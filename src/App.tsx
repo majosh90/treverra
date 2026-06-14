@@ -19,6 +19,7 @@ import AdminLogin from "./pages/admin/AdminLogin.tsx";
 import AdminPostsList from "./pages/admin/AdminPostsList.tsx";
 import AdminPostEdit from "./pages/admin/AdminPostEdit.tsx";
 import AdminCalendar from "./pages/admin/AdminCalendar.tsx";
+import AdminDemand from "./pages/admin/AdminDemand.tsx";
 import BlogList from "./pages/blog/BlogList.tsx";
 import BlogPost from "./pages/blog/BlogPost.tsx";
 import Confirm from "./pages/Confirm.tsx";
@@ -57,6 +58,7 @@ const router = createBrowserRouter([
       { path: "/admin/posts", element: gated(<AdminPostsList />) },
       { path: "/admin/posts/:id", element: gated(<AdminPostEdit />) },
       { path: "/admin/calendar", element: gated(<AdminCalendar />) },
+      { path: "/admin/demand", element: gated(<AdminDemand />) },
       { path: "*", element: <NotFound /> },
     ],
   },
