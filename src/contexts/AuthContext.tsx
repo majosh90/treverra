@@ -7,7 +7,10 @@ interface AuthContextValue {
   user: User | null;
   isAdmin: boolean | null;
   isLoading: boolean;
-  signInWithMagicLink: (email: string) => Promise<{ error: Error | null }>;
+  /** Send a one-time sign-in link. `redirectTo` defaults to the user account page. */
+  signInWithMagicLink: (email: string, redirectTo?: string) => Promise<{ error: Error | null }>;
+  /** Start the Google OAuth flow. `redirectTo` defaults to the user account page. */
+  signInWithGoogle: (redirectTo?: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
 }
 
@@ -78,11 +81,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [session?.access_token]);
 
-  const signInWithMagicLink: AuthContextValue["signInWithMagicLink"] = async (email) => {
+  const signInWithMagicLink: AuthContextValue["signInWithMagicLink"] = async (email, redirectTo) => {
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: `${window.location.origin}/admin`,
+        emailRedirectTo: redirectTo ?? `${window.location.origin}/account`,
+      },
+    });
+    return { error: error ?? null };
+  };
+
+  const signInWithGoogle: AuthContextValue["signInWithGoogle"] = async (redirectTo) => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: redirectTo ?? `${window.location.origin}/account`,
       },
     });
     return { error: error ?? null };
@@ -100,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAdmin,
         isLoading,
         signInWithMagicLink,
+        signInWithGoogle,
         signOut,
       }}
     >

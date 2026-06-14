@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { TreverraLockup } from "@/components/brand/TreverraLockup";
+import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 
 export function PublicLayout({ children }: { children: ReactNode }) {
+  const { session, isLoading } = useAuth();
+
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     cn(
       "inline-flex items-center min-h-11 px-3 text-sm font-medium rounded-md transition-colors",
@@ -26,6 +29,15 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             <NavLink to="/blog" className={navLinkClass}>
               Blog
             </NavLink>
+            {!isLoading && (session ? (
+              <NavLink to="/account" className={navLinkClass}>
+                Account
+              </NavLink>
+            ) : (
+              <NavLink to="/signin" className={navLinkClass}>
+                Sign in
+              </NavLink>
+            ))}
           </nav>
         </div>
       </header>

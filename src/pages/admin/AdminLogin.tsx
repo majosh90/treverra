@@ -36,7 +36,7 @@ export default function AdminLogin() {
 
   const onSubmit = async ({ email }: FormValues) => {
     setStatus("sending");
-    const { error } = await signInWithMagicLink(email);
+    const { error } = await signInWithMagicLink(email, `${window.location.origin}/admin`);
     if (error) {
       setStatus("idle");
       toast({
