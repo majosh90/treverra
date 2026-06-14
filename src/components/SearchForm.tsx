@@ -39,7 +39,6 @@ import {
 } from "@/components/DestinationAutocomplete";
 import { isGatewaySearchEnabled } from "@/lib/featureFlags";
 import { useAuth } from "@/contexts/AuthContext";
-import { ToggleChip } from "@/components/accounts/ToggleChip";
 import { loadPreferredOrigins, resolveOriginFilter, type PreferredOrigin } from "@/lib/accounts/origins";
 
 const HOME_AIRPORT_KEY = "treverra:home_airport";
@@ -395,28 +394,6 @@ export function SearchForm({ onSearch }: SearchFormProps) {
           )}
         />
 
-        {user && preferredOrigins.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-sm font-medium text-foreground">Preferred origins</p>
-            <div className="flex flex-wrap items-center gap-2">
-              {preferredOrigins.map((o) => (
-                <ToggleChip
-                  key={o.id}
-                  size="sm"
-                  label={o.city}
-                  selected={selectedOriginId === o.id}
-                  onClick={() => void onPickPreferredOrigin(o)}
-                />
-              ))}
-              {selectedOriginId && (
-                <button type="button" className="text-xs text-muted-foreground underline" onClick={() => { setSelectedOrigin(null); setSelectedOriginId(null); }}>
-                  Clear
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* Home airport (optional, persisted) */}
         <FormField
           control={form.control}
@@ -430,6 +407,10 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                     value={(field.value as AirportSelection | null | undefined) ?? null}
                     placeholder="Where are you flying from?"
                     triggerClassName="bg-card"
+                    quickPicks={user && preferredOrigins.length > 0
+                      ? preferredOrigins.map((o) => ({ id: o.id, label: o.city, onSelect: () => void onPickPreferredOrigin(o) }))
+                      : undefined}
+                    displayOverride={selectedOriginId ? (selectedOrigin?.label ?? null) : null}
                     onChange={(selection) => {
                       field.onChange(selection);
                       if (selection) { setSelectedOrigin(null); setSelectedOriginId(null); }
@@ -447,13 +428,15 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                       }
                     }}
                   />
-                  {field.value && (
+                  {(field.value || selectedOriginId) && (
                     <button
                       type="button"
-                      aria-label="Clear home airport"
+                      aria-label="Clear flying from"
                       onClick={(e) => {
                         e.stopPropagation();
                         field.onChange(null);
+                        setSelectedOrigin(null);
+                        setSelectedOriginId(null);
                         try {
                           localStorage.removeItem(HOME_AIRPORT_KEY);
                         } catch {
