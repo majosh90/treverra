@@ -11,6 +11,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { MapPin, Globe } from "lucide-react";
+import { COUNTRIES } from "@/lib/accounts/countries";
 import { cn } from "@/lib/utils";
 
 export interface PlaceSelection {
@@ -26,6 +27,8 @@ interface PlaceAutocompleteProps {
   onChange: (selection: PlaceSelection | null) => void;
   /** "city" = cities only (origin); "place" = countries + cities (wishlist). */
   mode?: "city" | "place";
+  /** "airports" = cities that have airports (origins must be flyable); "cities" = full world cities (wishlist). */
+  source?: "airports" | "cities";
   placeholder?: string;
   triggerClassName?: string;
 }
@@ -40,6 +43,7 @@ export function PlaceAutocomplete({
   value,
   onChange,
   mode = "place",
+  source = "airports",
   placeholder = "Search a city or country…",
   triggerClassName,
 }: PlaceAutocompleteProps) {
@@ -59,6 +63,37 @@ export function PlaceAutocomplete({
         return;
       }
       setLoading(true);
+      const ql = q.toLowerCase();
+
+      if (source === "cities") {
+        const { data } = await supabase
+          .from("cities")
+          .select("name, country")
+          .ilike("name", `%${q}%`)
+          .order("population", { ascending: false })
+          .limit(8);
+        const rows = (data ?? []) as { name: string; country: string }[];
+        setCities(
+          rows.map((r) => ({
+            kind: "city" as const,
+            country: r.country,
+            city: r.name,
+            metro_code: null,
+            label: `${r.name}, ${r.country}`,
+          })),
+        );
+        setCountries(
+          mode === "place"
+            ? COUNTRIES.filter((c) => c.toLowerCase().includes(ql))
+                .slice(0, 6)
+                .map((c) => ({ kind: "country" as const, country: c, city: null, metro_code: null, label: c }))
+            : [],
+        );
+        setLoading(false);
+        return;
+      }
+
+      // airports source — origins must be flyable
       const pattern = `%${q}%`;
       const { data } = await supabase
         .from("airports")
@@ -66,9 +101,6 @@ export function PlaceAutocomplete({
         .or(`city.ilike.${pattern},country.ilike.${pattern}`)
         .limit(80);
       const rows = (data ?? []) as AirportRow[];
-      const ql = q.toLowerCase();
-
-      // Cities: dedupe by city+country, keep a metro_code if any airport has one.
       const cityMap = new Map<string, PlaceSelection>();
       for (const r of rows) {
         if (!r.city.toLowerCase().includes(ql)) continue;
@@ -77,37 +109,20 @@ export function PlaceAutocomplete({
         if (existing) {
           if (!existing.metro_code && r.metro_code) existing.metro_code = r.metro_code;
         } else {
-          cityMap.set(key, {
-            kind: "city",
-            country: r.country,
-            city: r.city,
-            metro_code: r.metro_code,
-            label: `${r.city}, ${r.country}`,
-          });
+          cityMap.set(key, { kind: "city", country: r.country, city: r.city, metro_code: r.metro_code, label: `${r.city}, ${r.country}` });
         }
       }
       setCities([...cityMap.values()].slice(0, 8));
-
       if (mode === "place") {
         const countrySet = new Set<string>();
-        for (const r of rows) {
-          if (r.country.toLowerCase().includes(ql)) countrySet.add(r.country);
-        }
-        setCountries(
-          [...countrySet].slice(0, 6).map((c) => ({
-            kind: "country" as const,
-            country: c,
-            city: null,
-            metro_code: null,
-            label: c,
-          })),
-        );
+        for (const r of rows) if (r.country.toLowerCase().includes(ql)) countrySet.add(r.country);
+        setCountries([...countrySet].slice(0, 6).map((c) => ({ kind: "country" as const, country: c, city: null, metro_code: null, label: c })));
       } else {
         setCountries([]);
       }
       setLoading(false);
     },
-    [mode],
+    [mode, source],
   );
 
   useEffect(() => {

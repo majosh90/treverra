@@ -224,6 +224,12 @@ export type Database = {
         }
         Relationships: []
       }
+      cities: {
+        Row: { country: string; country_code: string | null; id: string; lat: number | null; lon: number | null; name: string; population: number | null }
+        Insert: { country: string; country_code?: string | null; id?: string; lat?: number | null; lon?: number | null; name: string; population?: number | null }
+        Update: { country?: string; country_code?: string | null; id?: string; lat?: number | null; lon?: number | null; name?: string; population?: number | null }
+        Relationships: []
+      }
       cta_clicks: {
         Row: { created_at: string; gateway_iata: string | null; id: string; post_id: string | null; route: string | null; user_id: string | null }
         Insert: { created_at?: string; gateway_iata?: string | null; id?: string; post_id?: string | null; route?: string | null; user_id?: string | null }

@@ -204,7 +204,7 @@ export default function Onboarding() {
 
           <div className="space-y-2 rounded-md border border-dashed border-border p-3">
             <p className="text-sm font-medium text-foreground">Add to your wishlist</p>
-            <PlaceAutocomplete value={wishPlace} onChange={setWishPlace} mode="place" placeholder="Search a country or city…" />
+            <PlaceAutocomplete value={wishPlace} onChange={setWishPlace} mode="place" source="cities" placeholder="Search a country or city…" />
             {wishPlace && (
               <>
                 <p className="text-sm text-muted-foreground">When would you go?</p>

@@ -352,7 +352,7 @@ export default function Account() {
               )}
               <div className="space-y-3 border-t border-border pt-4">
                 <p className="text-sm font-medium text-foreground">Add to your wishlist</p>
-                <PlaceAutocomplete value={newPlace} onChange={setNewPlace} mode="place" placeholder="Search a country or city…" />
+                <PlaceAutocomplete value={newPlace} onChange={setNewPlace} mode="place" source="cities" placeholder="Search a country or city…" />
                 {newPlace && (
                   <>
                     <div className="flex flex-wrap gap-2">
