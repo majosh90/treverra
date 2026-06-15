@@ -16,7 +16,7 @@ export function isGatewaySearchEnabled(): boolean {
 // Accounts (user auth + saved searches) — hidden until Phases A–C land.
 // Flip DEFAULT_ACCOUNTS_ENABLED to true to reveal the "Sign in / Account" nav link.
 // Per-request override for QA: ?accounts=1 (force on) / ?accounts=0 (force off).
-const DEFAULT_ACCOUNTS_ENABLED = false;
+const DEFAULT_ACCOUNTS_ENABLED = true;
 
 export function isAccountsEnabled(): boolean {
   if (typeof window !== "undefined") {
