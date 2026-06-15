@@ -52,7 +52,6 @@ export default function Account() {
 
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
-  const [homeLabel, setHomeLabel] = useState<string | null>(null);
   const [interests, setInterests] = useState<Set<string>>(new Set());
   const [wishes, setWishes] = useState<WishRow[]>([]);
   const [searches, setSearches] = useState<SavedSearchRow[]>([]);
@@ -114,7 +113,6 @@ export default function Account() {
       if (ignore) return;
       if (!profile?.onboarded_at) { navigate("/onboarding", { replace: true }); return; }
       setEmail(profile.email ?? user.email ?? "");
-      setHomeLabel(profile.home_city ? `${profile.home_city}, ${profile.home_country ?? ""}`.replace(/, $/, "") : null);
       const { data: ti } = await supabase.from("user_travel_interests").select("interest").eq("user_id", user.id);
       setInterests(new Set((ti ?? []).map((r) => r.interest)));
       await loadWishes(user.id);
@@ -206,7 +204,6 @@ export default function Account() {
     const fresh = await loadPreferredOrigins(user.id);
     setOrigins(fresh);
     await syncPrimaryOrigin(user.id, fresh[0] ?? null);
-    setHomeLabel(fresh[0] ? `${fresh[0].city}, ${fresh[0].country}` : null);
   };
   const addOrigin = async () => {
     if (!user || !newOrigin || !newOrigin.city || origins.length >= MAX_ORIGINS) return;
