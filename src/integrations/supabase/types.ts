@@ -224,6 +224,66 @@ export type Database = {
         }
         Relationships: []
       }
+      cta_clicks: {
+        Row: { created_at: string; gateway_iata: string | null; id: string; post_id: string | null; route: string | null; user_id: string | null }
+        Insert: { created_at?: string; gateway_iata?: string | null; id?: string; post_id?: string | null; route?: string | null; user_id?: string | null }
+        Update: { created_at?: string; gateway_iata?: string | null; id?: string; post_id?: string | null; route?: string | null; user_id?: string | null }
+        Relationships: []
+      }
+      profiles: {
+        Row: { created_at: string; display_name: string | null; email: string | null; home_airport_iata: string | null; id: string; home_city: string | null; home_country: string | null; home_metro_code: string | null; onboarded_at: string | null; updated_at: string }
+        Insert: { created_at?: string; display_name?: string | null; email?: string | null; home_airport_iata?: string | null; id: string; home_city?: string | null; home_country?: string | null; home_metro_code?: string | null; onboarded_at?: string | null; updated_at?: string }
+        Update: { created_at?: string; display_name?: string | null; email?: string | null; home_airport_iata?: string | null; id?: string; home_city?: string | null; home_country?: string | null; home_metro_code?: string | null; onboarded_at?: string | null; updated_at?: string }
+        Relationships: []
+      }
+      saved_destinations: {
+        Row: { alert_enabled: boolean; created_at: string; destination_iata: string; id: string; price_threshold: number | null; user_id: string }
+        Insert: { alert_enabled?: boolean; created_at?: string; destination_iata: string; id?: string; price_threshold?: number | null; user_id: string }
+        Update: { alert_enabled?: boolean; created_at?: string; destination_iata?: string; id?: string; price_threshold?: number | null; user_id?: string }
+        Relationships: []
+      }
+      saved_searches: {
+        Row: { alert_enabled: boolean; created_at: string; date_end: string | null; date_start: string | null; date_mode: string | null; destination_iata: string | null; flex_days: number | null; gateway_iata: string | null; id: string; months: number[]; price_threshold: number | null; target_date: string | null; label: string | null; last_seen_price: number | null; origin_tier: string | null; origin_value: string | null; stay_nights: number | null; trip_type: string | null; user_id: string }
+        Insert: { alert_enabled?: boolean; created_at?: string; date_end?: string | null; date_start?: string | null; date_mode?: string | null; destination_iata?: string | null; flex_days?: number | null; gateway_iata?: string | null; id?: string; months?: number[]; price_threshold?: number | null; target_date?: string | null; label?: string | null; last_seen_price?: number | null; origin_tier?: string | null; origin_value?: string | null; stay_nights?: number | null; trip_type?: string | null; user_id: string }
+        Update: { alert_enabled?: boolean; created_at?: string; date_end?: string | null; date_start?: string | null; date_mode?: string | null; destination_iata?: string | null; flex_days?: number | null; gateway_iata?: string | null; id?: string; months?: number[]; price_threshold?: number | null; target_date?: string | null; label?: string | null; last_seen_price?: number | null; origin_tier?: string | null; origin_value?: string | null; stay_nights?: number | null; trip_type?: string | null; user_id?: string }
+        Relationships: []
+      }
+      search_events: {
+        Row: { created_at: string; date_end: string | null; date_start: string | null; destination_iata: string | null; id: string; origin_tier: string | null; origin_value: string | null; user_id: string | null }
+        Insert: { created_at?: string; date_end?: string | null; date_start?: string | null; destination_iata?: string | null; id?: string; origin_tier?: string | null; origin_value?: string | null; user_id?: string | null }
+        Update: { created_at?: string; date_end?: string | null; date_start?: string | null; destination_iata?: string | null; id?: string; origin_tier?: string | null; origin_value?: string | null; user_id?: string | null }
+        Relationships: []
+      }
+      sent_notifications: {
+        Row: { flow: string; id: string; ref: string; sent_at: string; user_id: string }
+        Insert: { flow: string; id?: string; ref: string; sent_at?: string; user_id: string }
+        Update: { flow?: string; id?: string; ref?: string; sent_at?: string; user_id?: string }
+        Relationships: []
+      }
+      user_destination_interests: {
+        Row: { city: string | null; country: string | null; created_at: string; id: string; metro_code: string | null; months: number[]; scope: string; user_id: string; value: string }
+        Insert: { city?: string | null; country?: string | null; created_at?: string; id?: string; metro_code?: string | null; months?: number[]; scope: string; user_id: string; value: string }
+        Update: { city?: string | null; country?: string | null; created_at?: string; id?: string; metro_code?: string | null; months?: number[]; scope?: string; user_id?: string; value?: string }
+        Relationships: []
+      }
+      user_email_preferences: {
+        Row: { enabled: boolean; flow: string; frequency: string | null; updated_at: string; user_id: string }
+        Insert: { enabled?: boolean; flow: string; frequency?: string | null; updated_at?: string; user_id: string }
+        Update: { enabled?: boolean; flow?: string; frequency?: string | null; updated_at?: string; user_id?: string }
+        Relationships: []
+      }
+      user_preferred_origins: {
+        Row: { city: string; country: string; created_at: string; id: string; metro_code: string | null; sort_order: number; user_id: string }
+        Insert: { city: string; country: string; created_at?: string; id?: string; metro_code?: string | null; sort_order?: number; user_id: string }
+        Update: { city?: string; country?: string; created_at?: string; id?: string; metro_code?: string | null; sort_order?: number; user_id?: string }
+        Relationships: []
+      }
+      user_travel_interests: {
+        Row: { created_at: string; id: string; interest: string; user_id: string }
+        Insert: { created_at?: string; id?: string; interest: string; user_id: string }
+        Update: { created_at?: string; id?: string; interest?: string; user_id?: string }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -238,6 +298,11 @@ export type Database = {
         }[]
       }
       is_admin: { Args: never; Returns: boolean }
+      demand_searched_destinations: { Args: never; Returns: { destination_iata: string; searches: number; cached: boolean }[] }
+      demand_wishlist: { Args: never; Returns: { scope: string; value: string; followers: number }[] }
+      demand_months: { Args: never; Returns: { month: number; n: number }[] }
+      demand_saved_gateways: { Args: never; Returns: { gateway_iata: string; saves: number }[] }
+      demand_saved_routes: { Args: never; Returns: { gateway_iata: string; destination_iata: string; n: number }[] }
       origin_gateway_fares: {
         Args: {
           p_date_end?: string

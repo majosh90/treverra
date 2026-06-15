@@ -1,13 +1,19 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { Helmet } from "react-helmet-async";
+import { Bookmark, BookmarkCheck, Loader2 } from "lucide-react";
 import { SearchForm, type SearchParams } from "@/components/SearchForm";
 import { SearchResults } from "@/components/SearchResults";
 import { GatewayResults } from "@/components/GatewayResults";
-import { isGatewaySearchEnabled } from "@/lib/featureFlags";
+import { isGatewaySearchEnabled, isAccountsEnabled } from "@/lib/featureFlags";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { FromTheTrove } from "@/components/home/FromTheTrove";
 import { HowItWorks } from "@/components/home/HowItWorks";
 import { LatestGuides } from "@/components/home/LatestGuides";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
+import { logSearchEvent } from "@/lib/analytics";
+import { paramsToSavedSearch, saveSearchForUser, addAnonSavedSearch } from "@/lib/accounts/savedSearches";
 import { SITE_NAME, SITE_URL } from "@/lib/seo/constants";
 
 const HOME_TITLE = `${SITE_NAME} — Every great trip has side quests.`;
@@ -15,16 +21,47 @@ const HOME_DESCRIPTION =
   "Destination-first flight search. Find the cheapest gateway cities to fly into, then build the trip from there — day trips, rail hops, side quests.";
 
 const Index = () => {
+  const { user } = useAuth();
+  const { toast } = useToast();
   const [searchParams, setSearchParams] = useState<SearchParams | null>(null);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
 
-  const handleSearch = useCallback((params: SearchParams) => {
-    setSearchParams(params);
-  }, []);
+  const handleSearch = useCallback(
+    (params: SearchParams) => {
+      setSearchParams(params);
+      logSearchEvent(params, user?.id ?? null);
+    },
+    [user],
+  );
+
+  // Reset the save button whenever a new search runs.
+  useEffect(() => {
+    setSaveState("idle");
+  }, [searchParams]);
 
   const handleClearRegion = useCallback(() => {
     if (!searchParams) return;
     setSearchParams({ ...searchParams, origin_region: undefined });
   }, [searchParams]);
+
+  const handleSaveSearch = useCallback(async () => {
+    if (!searchParams) return;
+    setSaveState("saving");
+    const input = paramsToSavedSearch(searchParams);
+    if (user) {
+      const { error } = await saveSearchForUser(user.id, input);
+      if (error) {
+        setSaveState("idle");
+        toast({ variant: "destructive", title: "Couldn't save", description: error.message });
+        return;
+      }
+      toast({ title: "Search saved", description: "Find it anytime in your account." });
+    } else {
+      addAnonSavedSearch(input);
+      toast({ title: "Search saved", description: "Sign in to keep it across your devices." });
+    }
+    setSaveState("saved");
+  }, [searchParams, user, toast]);
 
   const isSearching = searchParams !== null;
 
@@ -56,16 +93,35 @@ const Index = () => {
       <div className="mx-auto w-full max-w-md px-5">
         <SearchForm onSearch={handleSearch} />
         {isSearching && (
-          <div className="mt-10">
-            {isGatewaySearchEnabled() ? (
-              <GatewayResults searchParams={searchParams!} />
-            ) : (
-              <SearchResults
-                searchParams={searchParams}
-                onClearRegion={handleClearRegion}
-              />
+          <>
+            {isAccountsEnabled() && (
+            <div className="mt-4 flex justify-end">
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => void handleSaveSearch()}
+                disabled={saveState !== "idle"}
+              >
+                {saveState === "saving" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : saveState === "saved" ? (
+                  <BookmarkCheck className="h-4 w-4" />
+                ) : (
+                  <Bookmark className="h-4 w-4" />
+                )}
+                {saveState === "saved" ? "Saved" : "Save this search"}
+              </Button>
+            </div>
             )}
-          </div>
+            <div className="mt-6">
+              {isGatewaySearchEnabled() ? (
+                <GatewayResults searchParams={searchParams!} />
+              ) : (
+                <SearchResults searchParams={searchParams} onClearRegion={handleClearRegion} />
+              )}
+            </div>
+          </>
         )}
       </div>
 

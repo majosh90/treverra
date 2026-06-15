@@ -38,6 +38,8 @@ import {
   type AirportSelection,
 } from "@/components/DestinationAutocomplete";
 import { isGatewaySearchEnabled } from "@/lib/featureFlags";
+import { useAuth } from "@/contexts/AuthContext";
+import { loadPreferredOrigins, resolveOriginFilter, type PreferredOrigin } from "@/lib/accounts/origins";
 
 const HOME_AIRPORT_KEY = "treverra:home_airport";
 
@@ -162,8 +164,12 @@ export interface SearchParams {
   trip_type: TripType;
   date_start?: string;
   date_end?: string;
+  date_mode?: "flexible" | "range";
+  target_date?: string;
+  flexibility?: number;
   origin_region?: string;
   home_airport?: AirportSelection;
+  origin?: { tier: string; value: string; label: string };
 }
 
 interface SearchFormProps {
@@ -207,6 +213,27 @@ export function SearchForm({ onSearch }: SearchFormProps) {
       originRegion: undefined,
     },
   });
+
+  const { user } = useAuth();
+  const [preferredOrigins, setPreferredOrigins] = useState<PreferredOrigin[]>([]);
+  const [selectedOrigin, setSelectedOrigin] = useState<{ tier: string; value: string; label: string } | null>(null);
+  const [selectedOriginId, setSelectedOriginId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) { setPreferredOrigins([]); return; }
+    let ignore = false;
+    loadPreferredOrigins(user.id).then((o) => { if (!ignore) setPreferredOrigins(o); });
+    return () => { ignore = true; };
+  }, [user]);
+
+  const onPickPreferredOrigin = async (o: PreferredOrigin) => {
+    const resolved = await resolveOriginFilter(o);
+    if (!resolved) return;
+    setSelectedOrigin(resolved);
+    setSelectedOriginId(o.id);
+    form.setValue("homeAirport", null, { shouldValidate: false });
+    try { localStorage.removeItem(HOME_AIRPORT_KEY); } catch { /* ignore */ }
+  };
 
   // Hydrate home airport from localStorage on mount
   useEffect(() => {
@@ -269,14 +296,22 @@ export function SearchForm({ onSearch }: SearchFormProps) {
       params.home_airport = data.homeAirport as AirportSelection;
     }
 
+    if (selectedOrigin && !data.homeAirport) {
+      params.origin = selectedOrigin;
+    }
+
     if (data.dateMode === "flexible" && data.targetDate) {
       const start = subDays(data.targetDate, data.flexibility);
       const end = addDays(data.targetDate, data.flexibility);
       params.date_start = format(start, "yyyy-MM-dd");
       params.date_end = format(end, "yyyy-MM-dd");
+      params.date_mode = "flexible";
+      params.target_date = format(data.targetDate, "yyyy-MM-dd");
+      params.flexibility = data.flexibility;
     } else if (data.dateMode === "range" && data.rangeStart && data.rangeEnd) {
       params.date_start = format(data.rangeStart, "yyyy-MM-dd");
       params.date_end = format(data.rangeEnd, "yyyy-MM-dd");
+      params.date_mode = "range";
     }
 
     if (
@@ -372,8 +407,13 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                     value={(field.value as AirportSelection | null | undefined) ?? null}
                     placeholder="Where are you flying from?"
                     triggerClassName="bg-card"
+                    quickPicks={user && preferredOrigins.length > 0
+                      ? preferredOrigins.map((o) => ({ id: o.id, label: o.city, onSelect: () => void onPickPreferredOrigin(o) }))
+                      : undefined}
+                    displayOverride={selectedOriginId ? (selectedOrigin?.label ?? null) : null}
                     onChange={(selection) => {
                       field.onChange(selection);
+                      if (selection) { setSelectedOrigin(null); setSelectedOriginId(null); }
                       try {
                         if (selection) {
                           localStorage.setItem(
@@ -388,13 +428,15 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                       }
                     }}
                   />
-                  {field.value && (
+                  {(field.value || selectedOriginId) && (
                     <button
                       type="button"
-                      aria-label="Clear home airport"
+                      aria-label="Clear flying from"
                       onClick={(e) => {
                         e.stopPropagation();
                         field.onChange(null);
+                        setSelectedOrigin(null);
+                        setSelectedOriginId(null);
                         try {
                           localStorage.removeItem(HOME_AIRPORT_KEY);
                         } catch {
