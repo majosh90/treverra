@@ -373,9 +373,9 @@ export default function Account() {
               {gateways.length > 0 ? (
                 <ul className="space-y-2">
                   {gateways.map((g) => (
-                    <li key={g.id} className="flex items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2">
-                      <p className="min-w-0 truncate text-sm font-medium text-foreground">{g.label}</p>
-                      <div className="flex shrink-0 items-center gap-3">
+                    <li key={g.id} className="space-y-2 rounded-md border border-border bg-background px-3 py-2.5">
+                      <p className="text-sm font-medium text-foreground break-words">{g.label}</p>
+                      <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
                         <label className="flex items-center gap-2 text-xs text-muted-foreground"><Switch checked={g.alert_enabled} onCheckedChange={(v) => void toggleGatewayAlert(g.id, v)} aria-label="Alerts" />Alerts</label>
                         <Button variant="ghost" size="icon" aria-label={`Remove ${g.label}`} onClick={() => void removeGateway(g.id)}><X className="h-4 w-4" /></Button>
                       </div>
@@ -397,19 +397,21 @@ export default function Account() {
                 <ul className="space-y-2">
                   {searches.map((s) => (
                     <li key={s.id} className="rounded-md border border-border bg-background px-3 py-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-foreground">{s.label ?? s.destination_iata}</p>
-                          <p className="text-xs text-muted-foreground">
+                      <div className="space-y-2">
+                        <div>
+                          <p className="text-sm font-medium text-foreground break-words">{s.label ?? s.destination_iata}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
                             {s.gateway_iata ? "Route" : "Search"} · {describeWhen(s)}
                             {s.price_threshold != null ? ` · alert < $${s.price_threshold}` : ""}
                           </p>
                         </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><Switch checked={s.alert_enabled} onCheckedChange={(v) => void toggleSearchAlert(s.id, v)} aria-label="Alerts" />Alerts</label>
-                          <Button variant="ghost" size="icon" aria-label="Edit" onClick={() => (editSearchId === s.id ? setEditSearchId(null) : startEditSearch(s))}><Pencil className="h-4 w-4" /></Button>
-                          {s.destination_iata && (<Button asChild variant="ghost" size="sm"><Link to={`/?destination=${s.destination_iata}`}>Run</Link></Button>)}
-                          <Button variant="ghost" size="icon" aria-label="Remove" onClick={() => void removeSearch(s.id)}><X className="h-4 w-4" /></Button>
+                        <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
+                          <label className="flex items-center gap-2 text-xs text-muted-foreground"><Switch checked={s.alert_enabled} onCheckedChange={(v) => void toggleSearchAlert(s.id, v)} aria-label="Alerts" />Alerts</label>
+                          <div className="flex items-center gap-1">
+                            <Button variant="ghost" size="icon" aria-label="Edit" onClick={() => (editSearchId === s.id ? setEditSearchId(null) : startEditSearch(s))}><Pencil className="h-4 w-4" /></Button>
+                            {s.destination_iata && (<Button asChild variant="ghost" size="sm"><Link to={`/?destination=${s.destination_iata}`}>Run</Link></Button>)}
+                            <Button variant="ghost" size="icon" aria-label="Remove" onClick={() => void removeSearch(s.id)}><X className="h-4 w-4" /></Button>
+                          </div>
                         </div>
                       </div>
 
