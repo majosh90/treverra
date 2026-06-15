@@ -303,9 +303,9 @@ export default function Account() {
             <div className="rounded-lg border border-border bg-card p-5">
               <h2 className="text-base font-semibold text-foreground">What you travel for</h2>
               <p className="mt-1 text-sm text-muted-foreground">Tap to add or remove — we use these to surface gateways that fit.</p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {TRAVEL_INTERESTS.map((it) => (
-                  <ToggleChip key={it.value} label={it.label} Icon={it.Icon} selected={interests.has(it.value)} onClick={() => void toggleInterest(it.value)} />
+                  <ToggleChip key={it.value} label={it.label} Icon={it.Icon} fullWidth size="sm" selected={interests.has(it.value)} onClick={() => void toggleInterest(it.value)} />
                 ))}
               </div>
             </div>
