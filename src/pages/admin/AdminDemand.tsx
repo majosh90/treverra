@@ -10,6 +10,7 @@ interface WishRow { scope: string; value: string; followers: number; }
 interface MonthRow { month: number; n: number; }
 interface GatewayRow { gateway_iata: string; saves: number; }
 interface RouteRow { gateway_iata: string; destination_iata: string; n: number; }
+interface GapRow { destination_iata: string; demand: number; cached_fresh: boolean; last_cached: string | null; }
 
 function Card({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
@@ -28,32 +29,37 @@ export default function AdminDemand() {
   const [months, setMonths] = useState<MonthRow[]>([]);
   const [gateways, setGateways] = useState<GatewayRow[]>([]);
   const [routes, setRoutes] = useState<RouteRow[]>([]);
+  const [cacheGaps, setCacheGaps] = useState<GapRow[]>([]);
   const [labels, setLabels] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
     let ignore = false;
     (async () => {
-      const [s, w, m, g, r] = await Promise.all([
+      const [s, w, m, g, r, gp] = await Promise.all([
         supabase.rpc("demand_searched_destinations"),
         supabase.rpc("demand_wishlist"),
         supabase.rpc("demand_months"),
         supabase.rpc("demand_saved_gateways"),
         supabase.rpc("demand_saved_routes"),
+        supabase.rpc("demand_cache_gaps"),
       ]);
       if (ignore) return;
       const sr = (s.data ?? []) as SearchedRow[];
       const gr = (g.data ?? []) as GatewayRow[];
       const rr = (r.data ?? []) as RouteRow[];
+      const gaps2 = (gp.data ?? []) as GapRow[];
       setSearched(sr);
       setWishlist((w.data ?? []) as WishRow[]);
       setMonths((m.data ?? []) as MonthRow[]);
       setGateways(gr);
       setRoutes(rr);
+      setCacheGaps(gaps2);
 
       const codes = new Set<string>();
       sr.forEach((x) => codes.add(x.destination_iata));
       gr.forEach((x) => codes.add(x.gateway_iata));
       rr.forEach((x) => { codes.add(x.gateway_iata); codes.add(x.destination_iata); });
+      gaps2.forEach((x) => codes.add(x.destination_iata));
       if (codes.size > 0) {
         const { data: airports } = await supabase.from("airports").select("iata_code, city").in("iata_code", [...codes]);
         if (!ignore) {
@@ -107,6 +113,24 @@ export default function AdminDemand() {
               )}
               {gaps.length > 0 && (
                 <p className="mt-3 text-xs text-muted-foreground">{gaps.length} searched destination{gaps.length === 1 ? "" : "s"} with no cache — candidates for demand-driven enrichment.</p>
+              )}
+            </Card>
+
+            <Card title="Cache gaps" subtitle="Destinations in demand (searches + saved items) with no fresh cache — the enrichment queue.">
+              {cacheGaps.filter((x) => !x.cached_fresh).length === 0 ? (
+                <p className="text-sm text-muted-foreground">No gaps — everything in demand is freshly cached.</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {cacheGaps.filter((x) => !x.cached_fresh).slice(0, 25).map((x) => (
+                    <li key={x.destination_iata} className="flex items-center justify-between py-2 text-sm">
+                      <span className="text-foreground">{lbl(x.destination_iata)}</span>
+                      <span className="flex items-center gap-3">
+                        <span className="text-muted-foreground">demand {x.demand}</span>
+                        <span className="inline-flex items-center gap-1 text-xs text-primary"><AlertTriangle className="h-3.5 w-3.5" /> warm</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               )}
             </Card>
 
