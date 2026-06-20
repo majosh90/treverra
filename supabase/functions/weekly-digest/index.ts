@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
 
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
   const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  const RESEND = Deno.env.get("RESEND_API_KEY") ?? "";
+  const RESEND = Deno.env.get("RESEND_API_KEY_2") ?? Deno.env.get("RESEND_API_KEY") ?? "";
   const SITE = (Deno.env.get("PUBLIC_SITE_URL") ?? "https://treverra.com").replace(/\/+$/, "");
 
   // custom auth: dedicated invocation secret (cron sends x-digest-secret)
