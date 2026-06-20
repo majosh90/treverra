@@ -5,6 +5,39 @@ import { supabase } from "@/integrations/supabase/client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { format, differenceInCalendarDays, addDays, subDays } from "date-fns";
+
+// --- Fare-CTA deeplink helpers (LINK-AND-UTM-SPEC.md §2) ---
+// Email fare CTAs land on `/` with: o_tier,o,d,g,dm,td,fx,m,tt,sn (+ UTMs).
+function parseYmd(s: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return isNaN(d.getTime()) ? null : d;
+}
+// Mirror of the edge re-pricing core's resolveWindow so the deeplinked search
+// uses the same date window the email priced against.
+function resolveDeeplinkWindow(
+  dm: string | null, td: string | null, fx: number | null, months: number[] | null,
+): { start: Date; end: Date; target?: Date; flex?: number; mode: "flexible" | "range" } | null {
+  if ((dm === "flexible" || (dm == null && td)) && td) {
+    const t = parseYmd(td);
+    if (t) { const f = fx ?? 7; return { start: subDays(t, f), end: addDays(t, f), target: t, flex: f, mode: "flexible" }; }
+  }
+  if (dm === "months" && months && months.length) {
+    const now = new Date();
+    const month = Math.min(...months);
+    let year = now.getFullYear();
+    if (month < now.getMonth() + 1) year += 1;
+    const start = new Date(year, month - 1, 1);
+    return { start, end: addDays(start, 14), mode: "range" };
+  }
+  return null; // "any"/unknown → no explicit window (search uses its default)
+}
+function parseMonthsCsv(raw: string | null): number[] | null {
+  if (!raw) return null;
+  const out = raw.split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => n >= 1 && n <= 12);
+  return out.length ? out : null;
+}
 import { CalendarIcon, Minus, Plus, Search, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -246,36 +279,102 @@ export function SearchForm({ onSearch }: SearchFormProps) {
 
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Prefill destination from ?destination=IATA on mount
-  useEffect(() => {
-    const raw = searchParams.get("destination");
-    if (!raw) return;
+  // Read a full fare-CTA deeplink (?d=...&o_tier=...&dm=...) → prefill the form
+  // AND auto-run the search, so every email fare CTA lands on a live result.
+  // Legacy `?destination=IATA` stays prefill-only (no auto-run) for back-compat.
+  const lookupAirport = async (iata: string): Promise<AirportSelection | null> => {
+    const { data, error } = await supabase
+      .from("airports")
+      .select("iata_code, city, country, latitude, longitude")
+      .eq("iata_code", iata)
+      .maybeSingle();
+    return !error && data ? (data as AirportSelection) : null;
+  };
 
-    const iata = raw.trim().toUpperCase();
-    if (!/^[A-Z]{3}$/.test(iata)) {
+  useEffect(() => {
+    const rawD = searchParams.get("d");
+    const rawLegacy = searchParams.get("destination");
+    const rawDest = rawD ?? rawLegacy;
+    if (!rawDest) return;
+    const autoRun = !!rawD; // only the spec `d` param triggers an auto-run
+
+    const destIata = rawDest.trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(destIata)) {
       setSearchParams({}, { replace: true });
       return;
     }
 
+    // capture params before we clear them
+    const oTier = (searchParams.get("o_tier") || "").trim().toLowerCase() || null;
+    const oVal = (searchParams.get("o") || "").trim() || null;
+    // `g` (pinned gateway) is intentionally not consumed yet — see note below.
+    const dm = (searchParams.get("dm") || "").trim().toLowerCase() || null;
+    const td = (searchParams.get("td") || "").trim() || null;
+    const fxRaw = searchParams.get("fx");
+    const fx = fxRaw != null && /^\d+$/.test(fxRaw) ? Math.min(15, Math.max(1, parseInt(fxRaw, 10))) : null;
+    const months = parseMonthsCsv(searchParams.get("m"));
+    const tt = (searchParams.get("tt") || "").trim().toLowerCase();
+    const tripType: TripType = tt === "round_trip" ? "round_trip" : "one_way";
+
     let cancelled = false;
     (async () => {
-      const { data, error } = await supabase
-        .from("airports")
-        .select("iata_code, city, country, latitude, longitude")
-        .eq("iata_code", iata)
-        .maybeSingle();
+      const dest = await lookupAirport(destIata);
+      if (cancelled || !dest) { setSearchParams({}, { replace: true }); return; }
 
-      if (cancelled) return;
-
-      if (!error && data && !form.getValues("destination")) {
-        form.setValue("destination", data, { shouldValidate: false, shouldDirty: false });
+      // Always prefill the visible destination.
+      if (!form.getValues("destination")) {
+        form.setValue("destination", dest, { shouldValidate: false, shouldDirty: false });
       }
+
+      if (!autoRun) { setSearchParams({}, { replace: true }); return; }
+
+      // ---- Origin: region (display) / airport (home) / country|city (params only) ----
+      const params: SearchParams = { destination: dest, trip_type: tripType };
+      let homeAirport: AirportSelection | null = null;
+      if (oTier === "region" && oVal && (regionValues as readonly string[]).includes(oVal)) {
+        form.setValue("originRegion", oVal, { shouldValidate: false });
+        params.origin_region = oVal;
+      } else if (oTier === "airport" && oVal && /^[A-Z]{3}$/.test(oVal.toUpperCase())) {
+        homeAirport = await lookupAirport(oVal.toUpperCase());
+        if (homeAirport) {
+          form.setValue("homeAirport", homeAirport, { shouldValidate: false });
+          params.home_airport = homeAirport;
+          try { localStorage.setItem(HOME_AIRPORT_KEY, JSON.stringify(homeAirport)); } catch { /* ignore */ }
+        }
+      } else if ((oTier === "country" || oTier === "city") && oVal) {
+        params.origin = { tier: oTier, value: oVal, label: oVal };
+      }
+      // default origin (region/north_america) is applied downstream by GatewayResults
+
+      // ---- Dates: same window the email priced against ----
+      const win = resolveDeeplinkWindow(dm, td, fx, months);
+      form.setValue("tripType", tripType, { shouldValidate: false });
+      if (win) {
+        params.date_start = format(win.start, "yyyy-MM-dd");
+        params.date_end = format(win.end, "yyyy-MM-dd");
+        if (win.mode === "flexible" && win.target) {
+          form.setValue("dateMode", "flexible", { shouldValidate: false });
+          form.setValue("targetDate", win.target, { shouldValidate: false });
+          form.setValue("flexibility", win.flex ?? 7, { shouldValidate: false });
+          params.date_mode = "flexible";
+          params.target_date = format(win.target, "yyyy-MM-dd");
+          params.flexibility = win.flex ?? 7;
+        } else {
+          form.setValue("dateMode", "range", { shouldValidate: false });
+          form.setValue("rangeStart", win.start, { shouldValidate: false });
+          form.setValue("rangeEnd", win.end, { shouldValidate: false });
+          params.date_mode = "range";
+        }
+      }
+      // Note: `g` (pinned gateway) and `sn` (stay nights) are carried in the email
+      // for fidelity but not consumed by the gateway search yet — the saved gateway
+      // still appears in the ranked results. (Future: highlight/pin g, honor sn.)
+
       setSearchParams({}, { replace: true });
+      onSearch(params); // auto-run
     })();
 
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
