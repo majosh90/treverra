@@ -1,5 +1,5 @@
 // Treverra price-alert email (approved design v3, email 3).
-// Two sections: price drops (E1) + new ways in (E2). Inline anchor colors (Gmail strips <style>).
+// Sections: price drops (E1) + new ways in (E2) + we-found-fares (E3). Inline colors (Gmail).
 
 export interface AlertItem {
   now: number; prior: number; save: number; pct: number;
@@ -7,16 +7,13 @@ export interface AlertItem {
   belowTarget?: string | null;
   fareUrl: string;
 }
-export interface NewRouteItem {
-  destLabel: string;   // e.g. "Athens (ATH)"
-  gateway: string;     // e.g. "BCN"
-  routeUrl: string;    // homepage search pre-filled for the new gateway
-  guideUrl?: string | null; // gateway primer, when one exists
-}
+export interface NewRouteItem { destLabel: string; gateway: string; routeUrl: string; guideUrl?: string | null; }
+export interface FoundFaresItem { destLabel: string; from: number | null; fareUrl: string; }
 export interface AlertEmailInput {
   displayName: string | null;
   items: AlertItem[];
   newRoutes: NewRouteItem[];
+  foundFares: FoundFaresItem[];
   seeAllUrl: string;
   manageUrl: string;
   turnOffUrl: string;
@@ -30,24 +27,22 @@ const CTA = "background:#C4621D;color:#ffffff;text-decoration:none;font-size:14p
 const FOOT_PREF = "color:#9E4E18;font-weight:600;text-decoration:underline";
 const FOOT_LINK = "color:#8A7F76;text-decoration:underline";
 
-export function alertSubject(items: AlertItem[], newRoutes: NewRouteItem[]): string {
-  if (items.length && !newRoutes.length) {
-    return items.length === 1 ? `Fare drop: ${items[0].routeLine} now $${items[0].now}` : `${items.length} fares just dropped on what you're watching`;
-  }
-  if (!items.length && newRoutes.length) {
-    return newRoutes.length === 1 ? `A new way in to ${newRoutes[0].destLabel} just opened` : `${newRoutes.length} new ways in just opened`;
-  }
-  return `Updates on the trips you're watching`;
+export function alertSubject(items: AlertItem[], newRoutes: NewRouteItem[], foundFares: FoundFaresItem[]): string {
+  const sections = [items.length > 0, newRoutes.length > 0, foundFares.length > 0].filter(Boolean).length;
+  if (sections > 1) return "Updates on the trips you're watching";
+  if (items.length) return items.length === 1 ? `Fare drop: ${items[0].routeLine} now $${items[0].now}` : `${items.length} fares just dropped on what you're watching`;
+  if (newRoutes.length) return newRoutes.length === 1 ? `A new way in to ${newRoutes[0].destLabel} just opened` : `${newRoutes.length} new ways in just opened`;
+  if (foundFares.length) return foundFares.length === 1 ? `We found fares for ${foundFares[0].destLabel}` : `We found fares for ${foundFares.length} places you're watching`;
+  return "Updates on the trips you're watching";
 }
 
 export function renderAlertEmail(input: AlertEmailInput): string {
   const name = input.displayName && input.displayName.trim() ? esc(input.displayName.trim()) : "there";
-  const hasDrops = input.items.length > 0;
-  const hasNew = input.newRoutes.length > 0;
-
-  const h2 = hasDrops && hasNew ? "Updates on what you're watching"
-    : hasDrops ? "Fares just dropped on what you're watching"
-    : "A new way in just opened";
+  const nSec = [input.items.length, input.newRoutes.length, input.foundFares.length].filter((n) => n > 0).length;
+  const h2 = nSec > 1 ? "Updates on what you're watching"
+    : input.items.length ? "Fares just dropped on what you're watching"
+    : input.newRoutes.length ? "A new way in just opened"
+    : "We found fares for a place you're watching";
 
   const dropCards = input.items.map((it) => `
       <div class="card">
@@ -60,17 +55,23 @@ export function renderAlertEmail(input: AlertEmailInput): string {
         ${it.belowTarget ? `<p class="cmeta"><span class="target">${esc(it.belowTarget)}</span></p>` : ""}
         <a class="clink" href="${it.fareUrl}" style="${LINK}">Book this fare &rarr;</a>
       </div>`).join("");
-
   const newCards = input.newRoutes.map((n) => `
       <div class="card">
         <p class="ctitle">${esc(n.destLabel)} — now via ${esc(n.gateway)}</p>
         <p class="cgate">A new gateway &middot; you're watching ${esc(n.destLabel)}</p>
         <a class="clink" href="${n.routeUrl}" style="${LINK}">See the route &rarr;</a>
-        ${n.guideUrl ? `<a class="clink" href="${n.guideUrl}" style="${LINK}">Read the ${esc(n.gateway)} guide &rarr;</a>` : ""}
+        ${n.guideUrl ? `<a class="clink" href="${n.guideUrl}" style="${LINK}">Read the guide &rarr;</a>` : ""}
+      </div>`).join("");
+  const foundCards = input.foundFares.map((f) => `
+      <div class="card">
+        <p class="ctitle">${esc(f.destLabel)}${f.from != null ? ` — from $${f.from}` : ""}</p>
+        <p class="cgate">We weren't seeing fares for this — now we are.</p>
+        <a class="clink" href="${f.fareUrl}" style="${LINK}">See fares &rarr;</a>
       </div>`).join("");
 
-  const dropSection = hasDrops ? `<div class="sec"><p class="shead">&#8595; Price drops &middot; your alerts</p></div>${dropCards}` : "";
-  const newSection = hasNew ? `<div class="sec"><p class="shead">&#10022; A new way in opened</p><p class="ssub">New gateways into places you're watching — routes that weren't there when you saved.</p></div>${newCards}` : "";
+  const dropSection = input.items.length ? `<div class="sec"><p class="shead">&#8595; Price drops &middot; your alerts</p></div>${dropCards}` : "";
+  const newSection = input.newRoutes.length ? `<div class="sec"><p class="shead">&#10022; A new way in opened</p><p class="ssub">New gateways into places you're watching — routes that weren't there when you saved.</p></div>${newCards}` : "";
+  const foundSection = input.foundFares.length ? `<div class="sec"><p class="shead">&#10022; We found fares</p><p class="ssub">Places you're watching that we couldn't price before — now we can.</p></div>${foundCards}` : "";
 
   return `<!doctype html>
 <html lang="en"><head>
@@ -127,6 +128,7 @@ export function renderAlertEmail(input: AlertEmailInput): string {
   </div>
   ${dropSection}
   ${newSection}
+  ${foundSection}
   <div class="cta-wrap"><a href="${input.seeAllUrl}" style="${CTA}">See all your fares</a></div>
   <div class="e-divider"></div>
   <div class="e-foot">
