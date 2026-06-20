@@ -1,19 +1,22 @@
-// Treverra price-alert email (approved design v3, email 3 — price-drop section).
-// Inline anchor colors (Gmail strips <style>). New-route section lands in E2.
+// Treverra price-alert email (approved design v3, email 3).
+// Two sections: price drops (E1) + new ways in (E2). Inline anchor colors (Gmail strips <style>).
 
 export interface AlertItem {
-  now: number;
-  prior: number;
-  save: number;
-  pct: number;
-  routeLine: string;     // e.g. "New York → Athens"
-  gatewayLine: string;   // e.g. "via Barcelona (BCN) gateway · watching Jul"
-  belowTarget?: string | null; // e.g. "Below your $210 target"
-  fareUrl: string;       // homepage search, pre-filled + UTM
+  now: number; prior: number; save: number; pct: number;
+  routeLine: string; gatewayLine: string;
+  belowTarget?: string | null;
+  fareUrl: string;
+}
+export interface NewRouteItem {
+  destLabel: string;   // e.g. "Athens (ATH)"
+  gateway: string;     // e.g. "BCN"
+  routeUrl: string;    // homepage search pre-filled for the new gateway
+  guideUrl?: string | null; // gateway primer, when one exists
 }
 export interface AlertEmailInput {
   displayName: string | null;
   items: AlertItem[];
+  newRoutes: NewRouteItem[];
   seeAllUrl: string;
   manageUrl: string;
   turnOffUrl: string;
@@ -27,14 +30,26 @@ const CTA = "background:#C4621D;color:#ffffff;text-decoration:none;font-size:14p
 const FOOT_PREF = "color:#9E4E18;font-weight:600;text-decoration:underline";
 const FOOT_LINK = "color:#8A7F76;text-decoration:underline";
 
-export function alertSubject(items: AlertItem[]): string {
-  if (items.length === 1) return `Fare drop: ${items[0].routeLine} now $${items[0].now}`;
-  return `${items.length} fares just dropped on what you're watching`;
+export function alertSubject(items: AlertItem[], newRoutes: NewRouteItem[]): string {
+  if (items.length && !newRoutes.length) {
+    return items.length === 1 ? `Fare drop: ${items[0].routeLine} now $${items[0].now}` : `${items.length} fares just dropped on what you're watching`;
+  }
+  if (!items.length && newRoutes.length) {
+    return newRoutes.length === 1 ? `A new way in to ${newRoutes[0].destLabel} just opened` : `${newRoutes.length} new ways in just opened`;
+  }
+  return `Updates on the trips you're watching`;
 }
 
 export function renderAlertEmail(input: AlertEmailInput): string {
   const name = input.displayName && input.displayName.trim() ? esc(input.displayName.trim()) : "there";
-  const cards = input.items.map((it) => `
+  const hasDrops = input.items.length > 0;
+  const hasNew = input.newRoutes.length > 0;
+
+  const h2 = hasDrops && hasNew ? "Updates on what you're watching"
+    : hasDrops ? "Fares just dropped on what you're watching"
+    : "A new way in just opened";
+
+  const dropCards = input.items.map((it) => `
       <div class="card">
         <div class="pricerow">
           <span class="pchip">$${it.now} <span class="was">$${it.prior}</span></span>
@@ -46,12 +61,23 @@ export function renderAlertEmail(input: AlertEmailInput): string {
         <a class="clink" href="${it.fareUrl}" style="${LINK}">Book this fare &rarr;</a>
       </div>`).join("");
 
+  const newCards = input.newRoutes.map((n) => `
+      <div class="card">
+        <p class="ctitle">${esc(n.destLabel)} — now via ${esc(n.gateway)}</p>
+        <p class="cgate">A new gateway &middot; you're watching ${esc(n.destLabel)}</p>
+        <a class="clink" href="${n.routeUrl}" style="${LINK}">See the route &rarr;</a>
+        ${n.guideUrl ? `<a class="clink" href="${n.guideUrl}" style="${LINK}">Read the ${esc(n.gateway)} guide &rarr;</a>` : ""}
+      </div>`).join("");
+
+  const dropSection = hasDrops ? `<div class="sec"><p class="shead">&#8595; Price drops &middot; your alerts</p></div>${dropCards}` : "";
+  const newSection = hasNew ? `<div class="sec"><p class="shead">&#10022; A new way in opened</p><p class="ssub">New gateways into places you're watching — routes that weren't there when you saved.</p></div>${newCards}` : "";
+
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
-<title>Treverra — a fare just dropped</title>
+<title>Treverra — your watch list moved</title>
 <style>
   body{margin:0;padding:0;background:#E7E2DA;-webkit-text-size-adjust:100%}
   .email{background:#FBF7F1;font-family:Georgia,'Times New Roman',serif}
@@ -65,8 +91,10 @@ export function renderAlertEmail(input: AlertEmailInput): string {
   .e-intro h2{font-size:22px;line-height:1.3;color:#2A2420;margin:0 0 8px;font-weight:400}
   .e-intro p{font-size:15px;line-height:1.6;color:#4A413B;margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
   .sec{padding:26px 36px 2px}
-  .shead{font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:12px;letter-spacing:1.8px;text-transform:uppercase;color:#9E4E18;font-weight:700;margin:0 0 12px}
+  .shead{font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:12px;letter-spacing:1.8px;text-transform:uppercase;color:#9E4E18;font-weight:700;margin:0 0 3px}
+  .ssub{font-size:12.5px;color:#8A7F76;margin:0 0 12px;line-height:1.5;font-family:-apple-system,Helvetica,Arial,sans-serif}
   .card{background:#FFFFFF;border:1px solid #ECE3D8;border-radius:12px;padding:16px 18px;margin:0 36px 12px}
+  .ctitle{font-family:Georgia,serif;font-size:17px;line-height:1.35;color:#2A2420;margin:0 0 5px;font-weight:600}
   .croute{font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:14px;color:#2A2420;font-weight:600;margin:0 0 4px}
   .cgate{font-size:12.5px;color:#4A413B;margin:0 0 8px;font-family:-apple-system,Helvetica,Arial,sans-serif}
   .cmeta{font-size:12px;margin:0 0 10px;font-family:-apple-system,Helvetica,Arial,sans-serif}
@@ -75,6 +103,7 @@ export function renderAlertEmail(input: AlertEmailInput): string {
   .pchip{display:inline-block;background:#F4EBDF;color:#2A2420;font-size:13px;font-weight:700;padding:6px 12px;border-radius:20px;font-family:-apple-system,Helvetica,Arial,sans-serif}
   .pchip .was{color:#8A7F76;font-weight:400;text-decoration:line-through;margin-left:5px}
   .save{display:inline-block;background:#2E7D52;color:#fff;font-size:12px;font-weight:700;padding:6px 11px;border-radius:20px;margin-left:6px;font-family:-apple-system,Helvetica,Arial,sans-serif}
+  .clink{margin-right:16px}
   .cta-wrap{padding:18px 36px 30px;text-align:center}
   .e-divider{height:1px;background:#ECE3D8;margin:6px 36px}
   .e-foot{padding:22px 36px 34px;text-align:center}
@@ -93,11 +122,11 @@ export function renderAlertEmail(input: AlertEmailInput): string {
     <div class="e-rule"></div>
   </div>
   <div class="e-intro">
-    <h2>Fares just dropped on what you're watching</h2>
-    <p>Quick one, ${name} — prices moved on items you asked us to keep an eye on.</p>
+    <h2>${h2}</h2>
+    <p>Quick one, ${name} — here's what moved on the items you asked us to watch.</p>
   </div>
-  <div class="sec"><p class="shead">&#8595; Price drops &middot; your alerts</p></div>
-  ${cards}
+  ${dropSection}
+  ${newSection}
   <div class="cta-wrap"><a href="${input.seeAllUrl}" style="${CTA}">See all your fares</a></div>
   <div class="e-divider"></div>
   <div class="e-foot">

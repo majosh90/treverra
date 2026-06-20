@@ -1,12 +1,11 @@
-// price-route-alerts — Phase E / E1 (price-drop signal).
-// Daily scan of armed saved items → reprice via the shared two-leg core → fire on a
-// real drop (>= user threshold, or >=10% / >=$30 below last_seen) → ONE batched alert
-// email per user → dedupe (sent_notifications) + update last_seen_price.
-// New-route signal is E2. Auth: x-digest-secret == DIGEST_CRON_SECRET (verify_jwt=false).
-// Body (optional): { dryRun, onlyEmail, onlyUserId, limit }
+// price-route-alerts — Phase E / E1 (price drops) + E2 (new routes).
+// Daily scan of armed saved items: (1) reprice via the two-leg core → fire on a real drop;
+// (2) diff current gateway set vs saved_route_baseline → fire on a new way in. ONE batched
+// email per user (both sections), deduped (sent_notifications) + last_seen/baseline updates.
+// Auth: x-digest-secret == DIGEST_CRON_SECRET (verify_jwt=false). Body: { dryRun, onlyEmail, onlyUserId, limit }
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
-import { repriceItem, RepriceInput } from "./reprice.ts";
-import { renderAlertEmail, alertSubject, AlertItem } from "./email-alert.ts";
+import { repriceItem, getGatewaySet, RepriceInput } from "./reprice.ts";
+import { renderAlertEmail, alertSubject, AlertItem, NewRouteItem } from "./email-alert.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-digest-secret" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
@@ -64,7 +63,6 @@ Deno.serve(async (req) => {
   const admin = createClient(SUPABASE_URL, SERVICE);
   const ctx = { supabaseUrl: SUPABASE_URL, anonKey: ANON, liveCapForSearch: 4 };
 
-  // armed items
   const { data: searches } = await admin.from("saved_searches")
     .select("id,user_id,label,origin_tier,origin_value,destination_iata,gateway_iata,date_start,date_end,date_mode,target_date,flex_days,months,last_seen_price,price_threshold")
     .eq("alert_enabled", true);
@@ -85,7 +83,6 @@ Deno.serve(async (req) => {
   });
   if (!armed.length) return json({ ok: true, dryRun, totalSent: 0, results: [], note: "no armed items" });
 
-  // owners + price_alert pref (default-on unless explicitly disabled) + dedupe ledger
   const uids = [...new Set(armed.map((a) => a.user_id))];
   const { data: profs } = await admin.from("profiles").select("id,email,display_name").in("id", uids);
   const profById = new Map((profs ?? []).map((p) => [p.id, p]));
@@ -93,8 +90,10 @@ Deno.serve(async (req) => {
   const disabled = new Set((prefs ?? []).filter((p) => p.enabled === false).map((p) => p.user_id));
   const { data: sent } = await admin.from("sent_notifications").select("user_id,ref").eq("flow", "price_alert").in("user_id", uids);
   const sentSet = new Set((sent ?? []).map((s) => `${s.user_id}:${s.ref}`));
+  const armedIds = armed.map((a) => a.id);
+  const { data: baselines } = await admin.from("saved_route_baseline").select("saved_row_table,saved_row_id,seen_gateways").in("saved_row_id", armedIds);
+  const baseMap = new Map((baselines ?? []).map((b) => [`${b.saved_row_table}:${b.saved_row_id}`, (b.seen_gateways as string[]) ?? []]));
 
-  // group armed by user
   const byUser = new Map<string, Armed[]>();
   for (const a of armed) { if (!byUser.has(a.user_id)) byUser.set(a.user_id, []); byUser.get(a.user_id)!.push(a); }
 
@@ -109,59 +108,88 @@ Deno.serve(async (req) => {
     if (onlyEmail && String(prof.email).toLowerCase() !== onlyEmail) continue;
     if (disabled.has(uid)) { results.push({ email: prof.email, skipped: "price_alert_disabled" }); continue; }
 
-    const fired: { a: Armed; total: number; ref: string }[] = [];
+    const priceFired: { a: Armed; total: number; ref: string }[] = [];
+    const newFired: { a: Armed; gateway: string; ref: string }[] = [];
     const seeded: string[] = [];
+
     for (const a of items) {
       if (processed >= limit) break;
       processed++;
+
+      // (1) price-drop signal (live two-leg reprice)
       const r = await repriceItem(a.input, ctx);
-      if (!r.covered || r.total == null) { results.push({ email: prof.email, item: a.label, skipped: "no_coverage" }); continue; }
-      const total = r.total;
-      if (a.lastSeen == null) {
-        if (!dryRun) await admin.from(a.table).update({ last_seen_price: total }).eq("id", a.id);
-        seeded.push(a.label); continue; // seed silently, no fire
+      if (r.covered && r.total != null) {
+        const total = r.total;
+        if (a.lastSeen == null) {
+          if (!dryRun) await admin.from(a.table).update({ last_seen_price: total }).eq("id", a.id);
+          seeded.push(a.label);
+        } else {
+          const fires = (a.threshold != null && total <= a.threshold) || (total <= a.lastSeen * 0.9) || (total <= a.lastSeen - 30);
+          if (fires) {
+            const bucket = Math.floor(total / 10) * 10;
+            const ref = `${a.id}:price:${bucket}`;
+            if (!sentSet.has(`${uid}:${ref}`)) priceFired.push({ a, total, ref });
+          }
+        }
       }
-      const fires = (a.threshold != null && total <= a.threshold) || (total <= a.lastSeen * 0.9) || (total <= a.lastSeen - 30);
-      if (!fires) continue;
-      const bucket = Math.floor(total / 10) * 10;
-      const ref = `${a.id}:price:${bucket}`;
-      if (sentSet.has(`${uid}:${ref}`)) continue; // dedupe
-      fired.push({ a, total, ref });
+
+      // (2) new-route signal (cache-only gateway-set diff) — destination-bearing items only
+      if (a.input.kind !== "gateway") {
+        const current = await getGatewaySet(a.input, ctx);
+        if (current.length) {
+          const key = `${a.table}:${a.id}`;
+          const prev = baseMap.get(key);
+          if (prev === undefined) {
+            seeded.push(`${a.label} (routes)`); // seed baseline silently
+          } else {
+            for (const gw of current) {
+              if (prev.includes(gw)) continue;
+              const ref = `${a.id}:new_route:${gw}`;
+              if (!sentSet.has(`${uid}:${ref}`)) newFired.push({ a, gateway: gw, ref });
+            }
+          }
+          if (!dryRun) await admin.from("saved_route_baseline").upsert({ saved_row_table: a.table, saved_row_id: a.id, seen_gateways: current, updated_at: new Date().toISOString() }, { onConflict: "saved_row_table,saved_row_id" });
+        }
+      }
     }
 
-    if (!fired.length) { results.push({ email: prof.email, fired: 0, seeded }); continue; }
+    if (!priceFired.length && !newFired.length) { results.push({ email: prof.email, fired: 0, newRoutes: 0, seeded }); continue; }
 
-    const alertItems: AlertItem[] = fired.map(({ a, total }) => {
+    const alertItems: AlertItem[] = priceFired.map(({ a, total }) => {
       const prior = a.lastSeen as number;
       const save = prior - total;
       const pct = Math.round((save / prior) * 1000) / 10;
-      const fareUrl = withUtm(`${SITE}/`, { o_tier: a.input.originTier, o: a.input.originValue, d: a.dest, g: a.gateway ?? "" }, "alert_drop", a.dest);
       return {
         now: total, prior, save, pct,
         routeLine: a.label,
         gatewayLine: a.gateway ? `via ${a.gateway} gateway` : (a.input.kind === "gateway" ? "direct gateway fare" : "cheapest way in"),
         belowTarget: a.threshold != null && total <= a.threshold ? `Below your $${a.threshold} target` : null,
-        fareUrl,
+        fareUrl: withUtm(`${SITE}/`, { o_tier: a.input.originTier, o: a.input.originValue, d: a.dest, g: a.gateway ?? "" }, "alert_drop", a.dest),
       };
     });
+    const newRouteItems: NewRouteItem[] = newFired.map(({ a, gateway }) => ({
+      destLabel: a.dest, gateway,
+      routeUrl: withUtm(`${SITE}/`, { o_tier: a.input.originTier, o: a.input.originValue, d: a.dest, g: gateway }, "alert_newroute", a.dest),
+      guideUrl: null,
+    }));
 
-    if (dryRun) { results.push({ email: prof.email, fired: fired.length, seeded, items: alertItems.map((i) => `${i.routeLine}: $${i.prior}→$${i.now}`) }); continue; }
+    if (dryRun) { results.push({ email: prof.email, fired: priceFired.length, newRoutes: newFired.length, seeded, drops: alertItems.map((i) => `${i.routeLine}: $${i.prior}→$${i.now}`), newWays: newRouteItems.map((n) => `${n.destLabel} via ${n.gateway}`) }); continue; }
 
     const html = renderAlertEmail({
-      displayName: prof.display_name,
-      items: alertItems,
+      displayName: prof.display_name, items: alertItems, newRoutes: newRouteItems,
       seeAllUrl: withUtm(`${SITE}/account`, {}, "cta_see_fares"),
       manageUrl: withUtm(`${SITE}/account`, {}, "manage_alerts"),
       turnOffUrl: withUtm(`${SITE}/account`, {}, "turn_off_alerts"),
     });
     try {
-      const sendRes = RESEND ? await sendEmail(prof.email, alertSubject(alertItems), html, RESEND) : { skipped: "no_resend" };
-      await admin.from("sent_notifications").insert(fired.map((f) => ({ user_id: uid, flow: "price_alert", ref: f.ref })));
-      for (const f of fired) await admin.from(f.a.table).update({ last_seen_price: f.total }).eq("id", f.a.id);
+      const sendRes = RESEND ? await sendEmail(prof.email, alertSubject(alertItems, newRouteItems), html, RESEND) : { skipped: "no_resend" };
+      const refs = [...priceFired.map((f) => f.ref), ...newFired.map((f) => f.ref)];
+      await admin.from("sent_notifications").insert(refs.map((ref) => ({ user_id: uid, flow: "price_alert", ref })));
+      for (const f of priceFired) await admin.from(f.a.table).update({ last_seen_price: f.total }).eq("id", f.a.id);
       totalSent++;
-      results.push({ email: prof.email, fired: fired.length, seeded, sent: true, id: (sendRes as any).id });
+      results.push({ email: prof.email, fired: priceFired.length, newRoutes: newFired.length, seeded, sent: true, id: (sendRes as any).id });
     } catch (e) {
-      results.push({ email: prof.email, fired: fired.length, error: String(e) });
+      results.push({ email: prof.email, fired: priceFired.length, newRoutes: newFired.length, error: String(e) });
     }
   }
 

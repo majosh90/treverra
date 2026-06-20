@@ -119,3 +119,21 @@ export async function repriceItem(i: RepriceInput, ctx: RepriceCtx): Promise<Rep
     return { ...empty, error: String(e) };
   }
 }
+
+// E2 new-route support: cache-only list of gateways currently serving a destination
+// (union of cached routes + needs_live). No live leg-2 calls. Empty for saved gateways.
+export async function getGatewaySet(i: RepriceInput, ctx: RepriceCtx): Promise<string[]> {
+  if (i.kind === "gateway") return [];
+  try {
+    const w = resolveWindow(i);
+    const base: Record<string, unknown> = { origin_filter: { tier: i.originTier, value: i.originValue }, destination: i.destinationIata };
+    if (w.start && w.end) { base.date_start = w.start; base.date_end = w.end; }
+    const d = await callGateways(ctx, base);
+    const set = new Set<string>();
+    for (const r of d.routes ?? []) if (r.gateway_iata) set.add(r.gateway_iata as string);
+    for (const g of d.needs_live ?? []) if (typeof g === "string") set.add(g);
+    return [...set].sort();
+  } catch {
+    return [];
+  }
+}
