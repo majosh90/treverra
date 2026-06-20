@@ -19,6 +19,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 const FROM = "Treverra <hello@treverra.com>";
+const MAX_CARDS = 5; // cap guides per digest (newest first); unsent extras roll to next week
 const eq = (a: unknown, b: unknown) =>
   String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 
@@ -172,8 +173,9 @@ Deno.serve(async (req) => {
     }
     if (!matched.length) { results.push({ email: u.email, matched: 0, skipped: "no_new_posts" }); continue; }
     matched.sort((a, b) => (String(a.post.published_at) < String(b.post.published_at) ? 1 : -1));
+    const shown = matched.slice(0, MAX_CARDS); // cap newest N; extras roll into next week
 
-    const guides: DigestGuide[] = matched.map((m) => ({
+    const guides: DigestGuide[] = shown.map((m) => ({
       title: m.post.title,
       excerpt: m.post.meta_description ?? "",
       url: withUtm(`${SITE}/blog/${m.post.slug}`, "s3_guide"),
@@ -188,13 +190,13 @@ Deno.serve(async (req) => {
     });
     const subject = digestSubject(guides);
 
-    if (dryRun) { results.push({ email: u.email, matched: guides.length, titles: guides.map((g) => g.title), subject }); continue; }
-    if (!RESEND) { results.push({ email: u.email, matched: guides.length, error: "RESEND_API_KEY not set" }); continue; }
+    if (dryRun) { results.push({ email: u.email, matched: matched.length, shown: guides.length, titles: guides.map((g) => g.title), subject }); continue; }
+    if (!RESEND) { results.push({ email: u.email, matched: guides.length, error: "RESEND key not set" }); continue; }
     try {
       const r = await sendEmail(u.email, subject, html, RESEND);
-      await admin.from("sent_notifications").insert(matched.map((m) => ({ user_id: u.id, flow: "weekly_digest", ref: m.post.id })));
+      await admin.from("sent_notifications").insert(shown.map((m) => ({ user_id: u.id, flow: "weekly_digest", ref: m.post.id })));
       totalSent++;
-      results.push({ email: u.email, matched: guides.length, sent: true, id: r.id });
+      results.push({ email: u.email, matched: matched.length, shown: guides.length, sent: true, id: r.id });
     } catch (e) {
       results.push({ email: u.email, matched: guides.length, error: String(e) });
     }
