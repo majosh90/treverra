@@ -14,3 +14,6 @@ verify_jwt = false
 
 [functions.reprice-preview]
 verify_jwt = false
+
+[functions.price-route-alerts]
+verify_jwt = false
