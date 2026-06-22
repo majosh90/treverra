@@ -91,15 +91,20 @@ const REGIONS = [
 
 const regionValues = REGIONS.map((r) => r.value);
 
-// NA sub-regions (Build 3.1). Shown in the selector but GATED (disabled) until the
-// enricher re-keys the cache to serve per-region fares (builds.md §Ops detail).
-// "North America — all" maps to the existing `north_america` continent filter (NA-whole),
-// which works today. These map to airports.region_code (na_east / na_west / na_central).
+// NA sub-regions (Build 3.1). ACTIVATED 2026-06-22 (PRD-na-subregion-activation.md):
+// backend verified ready on treverra-dev (airports.region_code tagged; cache warmed;
+// origin_gateway_fares + search-gateways accept the values). "North America — all" keeps
+// the existing `north_america` continent filter alongside them (both levels retained).
+// These map to airports.region_code (na_east / na_west / na_central).
 const NA_SUBREGIONS = [
   { value: "na_east", label: "Eastern North America" },
   { value: "na_west", label: "Western North America" },
   { value: "na_central", label: "Central North America" },
 ] as const;
+
+const naSubregionValues = NA_SUBREGIONS.map((r) => r.value);
+// Region-tier values the form may submit: continents + the activated NA sub-regions.
+const allRegionValues = [...regionValues, ...naSubregionValues];
 
 const searchFormSchema = z
   .object({
@@ -331,7 +336,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
       // ---- Origin: region (display) / airport (home) / country|city (params only) ----
       const params: SearchParams = { destination: dest, trip_type: tripType };
       let homeAirport: AirportSelection | null = null;
-      if (oTier === "region" && oVal && (regionValues as readonly string[]).includes(oVal)) {
+      if (oTier === "region" && oVal && (allRegionValues as readonly string[]).includes(oVal)) {
         form.setValue("originRegion", oVal, { shouldValidate: false });
         params.origin_region = oVal;
       } else if (oTier === "airport" && oVal && /^[A-Z]{3}$/.test(oVal.toUpperCase())) {
@@ -415,7 +420,7 @@ export function SearchForm({ onSearch }: SearchFormProps) {
 
     if (
       data.originRegion &&
-      (regionValues as readonly string[]).includes(data.originRegion)
+      (allRegionValues as readonly string[]).includes(data.originRegion)
     ) {
       params.origin_region = data.originRegion;
     }
@@ -471,8 +476,8 @@ export function SearchForm({ onSearch }: SearchFormProps) {
                       North America — all
                     </SelectItem>
                     {NA_SUBREGIONS.map((r) => (
-                      <SelectItem key={r.value} value={r.value} disabled>
-                        {r.label} (soon)
+                      <SelectItem key={r.value} value={r.value}>
+                        {r.label}
                       </SelectItem>
                     ))}
                   </SelectGroup>
